@@ -48,15 +48,15 @@ export default function TaskForm({ date, groups, groupId, row, busy, save, cance
       save({ group: added, task: { id: Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8, '0')).join(''), name: name.trim(), start: day, groupId: selected, rule } })
     }
   }
-  return <form className="ds-surface task-form" onSubmit={submit}>
-    <h2 className="ds-heading">{row ? 'Sửa lượt công việc' : 'Thêm công việc'}</h2>
+  return <form className="ds-surface task-form" aria-labelledby="task-form-title" onSubmit={submit}>
+    <h2 className="ds-heading" id="task-form-title">{row ? 'Sửa lượt công việc' : 'Thêm công việc'}</h2>
     <fieldset disabled={busy} className="task-fields">
-      <label>Tên công việc<input autoFocus required value={name} onChange={e => setName(e.target.value)} /></label>
+      <label className="task-field-wide">Tên công việc<input autoFocus required value={name} onChange={e => setName(e.target.value)} /></label>
+      <label>Ngày<input type="date" min="0001-01-01" max="9999-12-31" required value={day} onChange={e => setDay(e.target.value)} /></label>
       <label>Nhóm<select value={group} onChange={e => setGroup(e.target.value)}>
         {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}<option value="">Tạo nhóm mới</option>
       </select></label>
-      {!group && <label>Tên nhóm mới<input required value={newGroup} onChange={e => setNewGroup(e.target.value)} /></label>}
-      <label>Ngày<input type="date" min="0001-01-01" max="9999-12-31" required value={day} onChange={e => setDay(e.target.value)} /></label>
+      {!group && <label className="task-field-wide">Tên nhóm mới<input required value={newGroup} onChange={e => setNewGroup(e.target.value)} /></label>}
       {!row && <>
         <label>Chu kỳ<select value={kind} onChange={e => setKind(e.target.value as Cycle)}>
           <option value="once">Một lần</option><option value="daily">Hằng ngày</option>
@@ -73,7 +73,7 @@ export default function TaskForm({ date, groups, groupId, row, busy, save, cance
           {weekdays.map((label, i) => <option value={i} key={label}>{label}</option>)}</select></label>}
       </>}
       {validation && <p role="alert">{validation}</p>}
-      <div className="task-actions"><button className="primary" type="submit">{busy ? 'Đang lưu…' : 'Lưu'}</button><button type="button" onClick={cancel}>Huỷ</button></div>
+      <div className="task-actions"><button type="button" onClick={cancel}>Huỷ</button><button className="primary" type="submit">{busy ? 'Đang lưu…' : 'Lưu công việc'}</button></div>
     </fieldset>
   </form>
 }

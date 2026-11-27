@@ -43,6 +43,11 @@ export default function TasksPage() {
       document.removeEventListener('visibilitychange', visible)
     }
   }, [refresh, today])
+  useEffect(() => {
+    const previousTitle = document.title
+    document.title = 'Công việc · Super Personal'
+    return () => { document.title = previousTitle }
+  }, [])
 
   async function save(mutation: Mutation) {
     if (writing.current) return
@@ -60,16 +65,35 @@ export default function TasksPage() {
       setBusy(false)
     }
   }
-  function list(title: string, rows: Occurrence[], old = false) {
-    return <section className="ds-surface task-list"><h2 className="ds-heading">{title}</h2>
-      {rows.length === 0 ? <p className="ds-muted">Chưa có công việc cho ngày này.</p> :
-        <ul>{rows.map(row => <li key={row.taskId + '/' + row.origin}>
+  function list(rows: Occurrence[], old = false) {
+    const done = rows.filter(row => row.done).length
+    return <section className="ds-surface task-list">
+      {old ? <header className="task-list-head task-backlog-head">
+        <h2 className="ds-heading">Còn từ hôm trước</h2>
+        <span className="task-count">{rows.length} việc</span>
+      </header> : <header className="task-list-head task-day-head">
+        <span className="task-day-number" aria-hidden="true">{date.slice(-2)}</span>
+        <div className="task-day-detail">
+          <h2 className="ds-heading" aria-label={displayDay(date)}><time dateTime={date}>{displayDay(date, { weekday: 'long' })}</time></h2>
+          <p className="task-day-month" aria-hidden="true">{displayDay(date, { month: 'long', year: 'numeric' })}</p>
+        </div>
+        {rows.length > 0 && <div className="task-progress">
+          <span id="task-progress-label">Đã xong {done}/{rows.length} việc</span>
+          <progress aria-labelledby="task-progress-label" value={done} max={rows.length} />
+        </div>}
+      </header>}
+      {rows.length === 0 ? <div className="task-empty">
+        <span className="task-empty-icon" aria-hidden="true">✓</span>
+        <p>{filter ? 'Nhóm này chưa có việc trong ngày.' : 'Chưa có công việc cho ngày này.'}</p>
+        {filter && <button className="task-quiet" disabled={busy} onClick={() => setFilter('')}>Xem tất cả nhóm</button>}
+      </div> :
+        <ul>{rows.map(row => <li className="task-row" key={row.taskId + '/' + row.origin}>
           <label className="task-check"><input type="checkbox" checked={row.done} disabled={busy} aria-label={row.name + ', ' + displayDay(row.origin)}
             onChange={e => save({ change: { taskId: row.taskId, origin: row.origin, done: e.target.checked } })} />
             <span><strong className={row.done ? 'finished' : ''}>{row.name}</strong>
             <small>{records?.groups.find(g => g.id === row.groupId)?.name}{(old || row.date !== row.origin) && ' · Ngày gốc ' + displayDay(row.origin, { dateStyle: 'short' })}</small></span></label>
-          <div className="row-actions"><button disabled={busy} onClick={() => setEditor({row})}>Sửa</button>
-          <button disabled={busy} onClick={() => {
+          <div className="row-actions"><button className="task-quiet" disabled={busy} aria-label={'Sửa ' + row.name} onClick={() => setEditor({row})}>Sửa</button>
+          <button className="task-quiet task-delete" disabled={busy} aria-label={'Xoá ' + row.name} onClick={() => {
             if (window.confirm('Xoá riêng lượt “' + row.name + '” ngày ' + displayDay(row.date) + '?')) void save({ change: { taskId: row.taskId, origin: row.origin, deleted: true } })
           }}>Xoá</button></div>
         </li>)}</ul>}
@@ -86,23 +110,33 @@ export default function TasksPage() {
   const counts = new Map<string, number>()
   for (const row of rows) counts.set(row.date, (counts.get(row.date) ?? 0) + 1)
   return <main className="tasks">
-    <a className="ds-link" href="?">← Super Personal</a>
-    <h1 className="ds-display">Công việc</h1>
-    <nav className="task-tabs" aria-label="Chế độ xem">
-      <button aria-pressed={!calendar} disabled={busy} onClick={() => changeView(false)}>Hôm nay</button>
-      <button aria-pressed={calendar} disabled={busy} onClick={() => changeView(true)}>Lịch tháng</button>
-    </nav>
-    {error && <div role="alert">{error} <button disabled={busy} onClick={refresh}>Tải lại dữ liệu</button></div>}
-    {records ? <>
-      <div className="task-toolbar"><label>Lọc theo nhóm<select disabled={busy} value={filter} onChange={e => setFilter(e.target.value)}>
-        <option value="">Tất cả</option>{records.groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}</select></label>
-        <button className="primary" disabled={busy} onClick={() => setEditor({})}>Thêm công việc</button></div>
-      {editor ? <TaskForm key={editor.row ? editor.row.taskId + editor.row.origin : 'new'} date={date} groups={records.groups}
-        groupId={filter} row={editor.row} busy={busy} save={save} cancel={() => setEditor(undefined)} /> : <>
-        {calendar && <MonthCalendar date={date} today={today} counts={counts} select={setSelected} />}
-        {backlog.length > 0 && list('Còn từ hôm trước', backlog, true)}
-        {list(displayDay(date), rows.filter(row => row.date === date))}
-      </>}
-    </> : !error && <p role="status">Đang tải công việc…</p>}
+    <header className="task-header">
+      <a className="ds-link task-back" href="?"><span aria-hidden="true">←</span> Super Personal</a>
+      <div className="task-title">
+        <h1 className="ds-display">Công việc</h1>
+        {records && !editor && <button className="primary task-add" disabled={busy} onClick={() => setEditor({})}>
+          <span aria-hidden="true">+</span> Thêm công việc
+        </button>}
+      </div>
+    </header>
+    <div className="task-toolbar">
+      <nav className="task-tabs" aria-label="Chế độ xem">
+        <button aria-pressed={!calendar} disabled={busy} onClick={() => changeView(false)}>Hôm nay</button>
+        <button aria-pressed={calendar} disabled={busy} onClick={() => changeView(true)}>Lịch tháng</button>
+      </nav>
+      {records && !editor && <label className="task-filter">Nhóm<select disabled={busy} value={filter} onChange={e => setFilter(e.target.value)}>
+        <option value="">Tất cả nhóm</option>{records.groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}</select></label>}
+    </div>
+    {error && <div className="task-feedback"><span role="alert">{error}</span><button disabled={busy} onClick={refresh}>Tải lại dữ liệu</button></div>}
+    {records ? (
+      editor ? <TaskForm key={editor.row ? editor.row.taskId + editor.row.origin : 'new'} date={date} groups={records.groups}
+        groupId={filter} row={editor.row} busy={busy} save={save} cancel={() => setEditor(undefined)} /> : (
+        <div className={calendar ? 'task-content task-content-month' : 'task-content'}>
+          {calendar && <MonthCalendar date={date} today={today} counts={counts} busy={busy} select={setSelected} />}
+          {list(rows.filter(row => row.date === date))}
+          {backlog.length > 0 && list(backlog, true)}
+        </div>
+      )
+    ) : !error && <p className="ds-surface ds-muted task-loading" role="status">Đang tải công việc…</p>}
   </main>
 }
