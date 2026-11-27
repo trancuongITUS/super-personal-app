@@ -1,0 +1,70 @@
+.tasks {
+  max-width: 48rem;
+  margin-inline: auto;
+  padding: max(var(--space-8), env(safe-area-inset-top)) max(var(--space-5), env(safe-area-inset-right)) max(var(--space-12), env(safe-area-inset-bottom)) max(var(--space-5), env(safe-area-inset-left));
+  display: grid;
+  gap: var(--space-5);
+}
+.tasks > .ds-link { justify-self: start; }
+.tasks button, .tasks select, .tasks input:not([type=checkbox]) {
+  min-height: var(--target-min);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  min-width: 0;
+}
+.tasks button { cursor: pointer; font-weight: var(--weight-semibold); }
+.tasks button:hover { background: var(--color-accent-soft); }
+.tasks button:disabled { opacity: .65; cursor: default; }
+.tasks .primary, .tasks button[aria-pressed=true] {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-on-accent);
+}
+.tasks .primary:hover, .tasks button[aria-pressed=true]:hover { background: var(--color-accent-hover); }
+.task-tabs, .task-actions, .row-actions, .calendar-head, .task-toolbar {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  flex-wrap: wrap;
+}
+.task-tabs {
+  justify-self: start;
+  border: 1px solid var(--color-divider);
+  padding: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+}
+.task-tabs button { border: 0; border-radius: var(--radius-pill); padding-inline: var(--space-5); }
+.task-toolbar { justify-content: space-between; align-items: end; }
+.task-toolbar label, .task-fields > label { display: grid; gap: var(--space-1); font-weight: var(--weight-medium); }
+.task-toolbar select { max-width: 100%; }
+.task-toolbar label { min-width: 0; max-width: 100%; }
+.task-fields { display: grid; gap: var(--space-4); padding: 0; margin: var(--space-5) 0 0; border: 0; min-width: 0; }
+.task-week { display: flex; flex-wrap: wrap; gap: var(--space-2); border: 1px solid var(--color-divider); border-radius: var(--radius-control); }
+.task-week label, .task-check { display: flex; align-items: center; gap: var(--space-2); min-height: var(--target-min); cursor: pointer; }
+.tasks input[type=checkbox] { accent-color: var(--color-accent); width: 1.2rem; height: 1.2rem; flex: none; }
+.task-list ul { list-style: none; margin: var(--space-3) 0 0; padding: 0; }
+.task-list li { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-1) var(--space-3); padding-block: var(--space-3); }
+.task-list li + li { border-top: 1px solid var(--color-divider); }
+.task-check { flex: 1 1 13rem; min-width: 0; overflow-wrap: anywhere; }
+.task-check small { display: block; color: var(--color-text-muted); }
+.task-check .finished { text-decoration: line-through; color: var(--color-text-muted); }
+.row-actions button { border: 0; color: var(--color-accent-text); }
+.row-actions button:last-child { color: var(--color-danger-text); }
+.tasks [role=alert] { padding: var(--space-3); background: var(--color-danger-soft); color: var(--color-danger-text); border-radius: var(--radius-control); }
+.calendar { padding-inline: clamp(var(--space-1), 2vw, var(--space-6)); }
+.calendar-head { justify-content: space-between; padding-inline: var(--space-2); }
+.calendar-head button { min-width: var(--target-min); font-size: var(--text-heading); }
+.calendar-grid { margin-top: var(--space-4); display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); text-align: center; gap: var(--space-1) 0; }
+.calendar-grid > span { font-size: var(--text-label); color: var(--color-text-muted); }
+.calendar-grid button { position: relative; padding-inline: 0; border-color: transparent; }
+.calendar-grid button[aria-current=date] { border-color: var(--color-accent); }
+.calendar-dot { position: absolute; left: calc(50% - 2px); bottom: 3px; width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
+
+@media (max-width: 23rem) {
+  .calendar { margin-inline: calc(-1 * var(--space-4)); padding-inline: 0; }
+}

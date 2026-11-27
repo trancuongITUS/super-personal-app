@@ -1,0 +1,79 @@
+import { useState, type FormEvent } from 'react'
+import { civil, workdayRule, type Group, type Occurrence, type Rule } from './schedule'
+import type { Mutation } from './store'
+
+const weekdays = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy']
+type Cycle = Rule['kind'] | 'workdays'
+interface Props {
+  date: string
+  groups: Group[]
+  groupId: string
+  row?: Occurrence
+  busy: boolean
+  save: (mutation: Mutation) => void
+  cancel: () => void
+}
+export default function TaskForm({ date, groups, groupId, row, busy, save, cancel }: Props) {
+  const [name, setName] = useState(row?.name ?? '')
+  const [day, setDay] = useState(row?.date ?? date)
+  const [group, setGroup] = useState(row?.groupId || groupId || groups[0]?.id || '')
+  const [newGroup, setNewGroup] = useState('')
+  const [kind, setKind] = useState<Cycle>('once')
+  const [days, setDays] = useState<number[]>([])
+  const [weekday, setWeekday] = useState(civil(date).getUTCDay())
+  const [monthDay, setMonthDay] = useState(civil(date).getUTCDate())
+  const [validation, setValidation] = useState('')
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    if (!name.trim()) return setValidation('Hãy nhập tên công việc.')
+    if (!group && !newGroup.trim()) return setValidation('Hãy nhập tên nhóm.')
+    if (kind === 'weekly' && days.length === 0) return setValidation('Chọn ít nhất một thứ trong tuần.')
+    const added = group ? undefined : { id: 'group-' + newGroup.trim().normalize().toLocaleLowerCase('vi'), name: newGroup.trim() }
+    const selected = group || added!.id
+    if (row) {
+      save({ group: added, change: { taskId: row.taskId, origin: row.origin,
+        ...(name.trim() !== row.name && { name: name.trim() }),
+        ...(selected !== row.groupId && { groupId: selected }),
+        ...(day !== row.date && { date: day }),
+      } })
+    } else {
+      let rule: Rule
+      switch (kind) {
+        case 'workdays': rule = workdayRule; break
+        case 'weekly': rule = { kind, weekdays: days }; break
+        case 'monthly': rule = { kind, day: monthDay }; break
+        case 'last': rule = { kind, weekday }; break
+        default: rule = { kind }
+      }
+      save({ group: added, task: { id: Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8, '0')).join(''), name: name.trim(), start: day, groupId: selected, rule } })
+    }
+  }
+  return <form className="ds-surface task-form" onSubmit={submit}>
+    <h2 className="ds-heading">{row ? 'Sửa lượt công việc' : 'Thêm công việc'}</h2>
+    <fieldset disabled={busy} className="task-fields">
+      <label>Tên công việc<input autoFocus required value={name} onChange={e => setName(e.target.value)} /></label>
+      <label>Nhóm<select value={group} onChange={e => setGroup(e.target.value)}>
+        {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}<option value="">Tạo nhóm mới</option>
+      </select></label>
+      {!group && <label>Tên nhóm mới<input required value={newGroup} onChange={e => setNewGroup(e.target.value)} /></label>}
+      <label>Ngày<input type="date" min="0001-01-01" max="9999-12-31" required value={day} onChange={e => setDay(e.target.value)} /></label>
+      {!row && <>
+        <label>Chu kỳ<select value={kind} onChange={e => setKind(e.target.value as Cycle)}>
+          <option value="once">Một lần</option><option value="daily">Hằng ngày</option>
+          <option value="workdays">Ngày làm việc (Thứ Hai–Thứ Sáu)</option>
+          <option value="weekly">Hằng tuần</option>
+          <option value="monthly">Hằng tháng theo ngày</option><option value="last">Thứ cuối cùng trong tháng</option>
+        </select></label>
+        {kind === 'weekly' && <fieldset className="task-week"><legend>Ngày trong tuần</legend>{weekdays.map((label, i) =>
+          <label key={label}><input type="checkbox" checked={days.includes(i)} onChange={e => setDays(e.target.checked ? [...days, i] : days.filter(d => d !== i))} />{label}</label>)}</fieldset>}
+        {kind === 'monthly' && <label>Ngày trong tháng<select value={monthDay} onChange={e => setMonthDay(Number(e.target.value))}>
+          {Array.from({ length: 31 }, (_, i) => <option key={i + 1}>{i + 1}</option>)}
+        </select><small className="ds-muted">Bỏ qua tháng thiếu ngày đã chọn.</small></label>}
+        {kind === 'last' && <label>Thứ cuối tháng<select value={weekday} onChange={e => setWeekday(Number(e.target.value))}>
+          {weekdays.map((label, i) => <option value={i} key={label}>{label}</option>)}</select></label>}
+      </>}
+      {validation && <p role="alert">{validation}</p>}
+      <div className="task-actions"><button className="primary" type="submit">{busy ? 'Đang lưu…' : 'Lưu'}</button><button type="button" onClick={cancel}>Huỷ</button></div>
+    </fieldset>
+  </form>
+}

@@ -1,7 +1,11 @@
 import DesignSystem from './DesignSystem.tsx'
 
+import TasksPage from './tasks/TasksPage'
+
 function App() {
-  if (new URLSearchParams(window.location.search).get('view') === 'design-system') {
+  const view = new URLSearchParams(window.location.search).get('view')
+  if (view === 'tasks') return <TasksPage />
+  if (view === 'design-system') {
     return <DesignSystem />
   }
 
@@ -11,6 +15,7 @@ function App() {
         <img className="app-icon" src="/icons/icon-192.png?v=2" width="80" height="80" alt="" />
         <h1 className="ds-display">Super Personal</h1>
         <p className="ds-muted">Chào mừng bạn đến với không gian cá nhân của mình.</p>
+        <a className="ds-link" href="?view=tasks">Công việc <span aria-hidden="true">→</span></a>
         <a className="ds-link" href="?view=design-system">Design system <span aria-hidden="true">→</span></a>
       </header>
 
