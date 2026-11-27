@@ -1,0 +1,86 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color: #242039;
+  background: #f8f5ef;
+  line-height: 1.55;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-block-size: 100vh;
+}
+
+.welcome {
+  width: min(100% - 2.5rem, 34rem);
+  margin-inline: auto;
+  padding-block: clamp(3rem, 12vh, 8rem) 3rem;
+}
+
+.welcome-intro {
+  text-align: center;
+  margin-block-end: 2.5rem;
+}
+
+.app-icon {
+  display: block;
+  margin-inline: auto;
+}
+
+h1 {
+  margin: 1.25rem 0 0.5rem;
+  font-size: clamp(2.25rem, 8vw, 3.75rem);
+  line-height: 1.08;
+  letter-spacing: -0.055em;
+}
+
+.welcome-intro p {
+  margin: 0;
+  color: #5c576a;
+}
+
+.install {
+  background: #fffcf7;
+  border: 1px solid #e5dfd5;
+  border-radius: 1rem;
+  padding: 1.25rem clamp(1rem, 4vw, 1.75rem);
+}
+
+.install h2 {
+  margin: 0 0 0.25rem;
+  font-size: 1.125rem;
+}
+
+.install dl {
+  margin: 0;
+}
+
+.install dl > div {
+  display: grid;
+  grid-template-columns: 4.25rem 1fr;
+  gap: 0.75rem;
+  padding-block: 0.75rem;
+}
+
+.install dl > div + div {
+  border-block-start: 1px solid #e5dfd5;
+}
+
+.install dt {
+  color: #4536a0;
+  font-weight: 650;
+}
+
+.install dd {
+  margin: 0;
+  color: #5c576a;
+}
+
+@media (display-mode: standalone) {
+  .install {
+    display: none;
+  }
+}
