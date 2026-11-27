@@ -2,6 +2,8 @@
 
 Trang Welcome của ứng dụng cá nhân, dựng bằng React, TypeScript và Vite.
 
+[Design system](design-system/MASTER.md) quy định màu sắc, kiểu chữ, bố cục và component dùng chung. Chọn **Design system** trên màn hình Welcome để mở trang xem token.
+
 ## Chạy local
 
 Với Node.js 24 và npm, chạy các lệnh sau từ thư mục dự án.

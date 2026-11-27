@@ -1,0 +1,98 @@
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+
+  --color-canvas: #f2f7fc;
+  --color-surface: #ffffff;
+  --color-text: #243449;
+  --color-text-muted: #4f6278;
+  --color-divider: #dce6f0;
+  --color-control-border: #798ca1;
+
+  --color-accent: #38679d;
+  --color-accent-hover: #315d90;
+  --color-accent-pressed: #294f7c;
+  --color-on-accent: #ffffff;
+  --color-accent-soft: #e4effb;
+  --color-accent-text: #315d90;
+  --color-focus: #38679d;
+
+  --color-success-soft: #e5f4ec;
+  --color-success-text: #285d48;
+  --color-warning-soft: #fff1d9;
+  --color-warning-text: #81530b;
+  --color-danger-soft: #fbe9eb;
+  --color-danger-text: #943f49;
+
+  --shadow-surface: 0 16px 48px rgb(36 52 73 / 6%), 0 2px 6px rgb(36 52 73 / 4%);
+  --shadow-icon: 0 10px 24px rgb(36 52 73 / 16%);
+}
+
+:root {
+  --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --text-display: clamp(2.25rem, 6vw, 3.5rem);
+  --text-heading: 1.25rem;
+  --text-body: 1rem;
+  --text-label: 0.875rem;
+  --leading-body: 1.55;
+  --leading-heading: 1.25;
+  --weight-medium: 550;
+  --weight-semibold: 650;
+  --weight-bold: 700;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
+
+  --radius-control: 0.75rem;
+  --radius-card: 1.5rem;
+  --radius-pill: 999px;
+  --target-min: 2.75rem;
+  --content-max: 64rem;
+  --motion-fast: 160ms;
+  --motion-standard: 220ms;
+  --motion-ease: cubic-bezier(0.2, 0.75, 0.25, 1);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --color-canvas: #101822;
+  --color-surface: #161f2b;
+  --color-text: #edf4ff;
+  --color-text-muted: #aebfd4;
+  --color-divider: #2d3c4f;
+  --color-control-border: #71869f;
+
+  --color-accent: #99bfea;
+  --color-accent-hover: #b0cef0;
+  --color-accent-pressed: #8fbae6;
+  --color-on-accent: #112238;
+  --color-accent-soft: #25394e;
+  --color-accent-text: #b9d8fc;
+  --color-focus: #8fbae6;
+
+  --color-success-soft: #1d3a31;
+  --color-success-text: #a6dfc3;
+  --color-warning-soft: #48351e;
+  --color-warning-text: #f8d39a;
+  --color-danger-soft: #472932;
+  --color-danger-text: #fac1c8;
+
+  --shadow-surface: 0 16px 48px rgb(0 0 0 / 12%), 0 2px 6px rgb(0 0 0 / 8%);
+  --shadow-icon: 0 10px 24px rgb(0 0 0 / 24%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-fast: 0ms;
+    --motion-standard: 0ms;
+  }
+}
