@@ -1,0 +1,41 @@
+import { civil } from '../tasks/schedule.ts'
+
+export interface ExerciseSlot { id: string; exerciseId: string; targets: number[] }
+export interface Template { id: string; name: string; exercises: ExerciseSlot[] }
+export interface Plan { templates: Template[]; week: (string | null)[] }
+export type Field = 'kg' | 'rep'
+export interface Cell { slotId: string; index: number; field: Field }
+export interface Result { kg: number | null; rep: number | null }
+export interface Workout extends Template {
+  day: string
+  results: Record<string, Result[]>
+  cursor: Cell | null
+}
+
+export function emptyPlan(): Plan { return { templates: [], week: Array(7).fill(null) } }
+
+export function scheduled(plan: Plan, day: string): Workout | null {
+  const id = plan.week[civil(day).getUTCDay()]
+  const template = plan.templates.find(item => item.id === id)
+  if (!template) return null
+  const results = Object.fromEntries(template.exercises.map(slot => [
+    slot.id, slot.targets.map(() => ({ kg: null, rep: null })),
+  ]))
+  return { ...structuredClone(template), day, results, cursor: null }
+}
+
+export function previous(logs: Workout[], today: Workout) {
+  return logs.reduce<Workout | null>((best, log) => {
+    if (log.id !== today.id || log.day >= today.day || (best && log.day <= best.day)) return best
+    return Object.values(log.results).some(sets => sets.some(set => set.rep !== null)) ? log : best
+  }, null)
+}
+
+// undefined is invalid input; null clears an existing value.
+export function parseValue(raw: string, field: Field): number | null | undefined {
+  if (raw === '') return null
+  const valid = field === 'kg' ? /^(?:\d+(?:[.,]\d*)?|[.,]\d+)$/ : /^\d+$/
+  const value = Number(raw.replace(',', '.'))
+  return valid.test(raw) && Number.isFinite(value) && (field === 'kg' || Number.isSafeInteger(value))
+    ? value : undefined
+}
