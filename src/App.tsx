@@ -2,8 +2,11 @@ import DesignSystem from './DesignSystem.tsx'
 
 import TasksPage from './tasks/TasksPage'
 
+import SettingsPage from './settings/SettingsPage'
+
 function App() {
   const view = new URLSearchParams(window.location.search).get('view')
+  if (view === 'settings') return <SettingsPage />
   if (view === 'tasks') return <TasksPage />
   if (view === 'design-system') {
     return <DesignSystem />
@@ -16,6 +19,7 @@ function App() {
         <h1 className="ds-display">Super Personal</h1>
         <p className="ds-muted">Chào mừng bạn đến với không gian cá nhân của mình.</p>
         <a className="ds-link" href="?view=tasks">Công việc <span aria-hidden="true">→</span></a>
+        <a className="ds-link" href="?view=settings">Cài đặt <span aria-hidden="true">→</span></a>
         <a className="ds-link" href="?view=design-system">Design system <span aria-hidden="true">→</span></a>
       </header>
 

@@ -1,0 +1,11 @@
+.settings { max-inline-size: 44rem; margin: auto; padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) max(2rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left)); display: grid; gap: var(--space-5); }
+.settings header { padding-block-end: var(--space-2); }
+.settings p:last-child { margin-bottom: 0; }
+.theme-options, .settings-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block-start: var(--space-4); }
+.theme-options label, .settings button { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; min-height: var(--target-min); border: 1px solid var(--color-control-border); border-radius: var(--radius-control); padding: .5rem .85rem; color: var(--color-text); background: var(--color-surface); font: inherit; cursor: pointer; }
+.theme-options label:has(:checked) { background: var(--color-accent-soft); border-color: var(--color-accent); }
+.theme-options input { accent-color: var(--color-accent-text); margin: 0; }
+.settings .export-button { background: var(--color-accent); color: var(--color-on-accent); border-color: transparent; }
+.settings .replace-button { color: var(--color-danger-text); background: var(--color-danger-soft); }
+.settings button:disabled { opacity: .6; }
+.restore-preview { margin-block-start: var(--space-5); border-block-start: 1px solid var(--color-divider); }

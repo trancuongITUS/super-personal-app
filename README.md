@@ -2,6 +2,8 @@
 
 Ứng dụng cá nhân dựng bằng React, TypeScript và Vite. Từ Welcome, chọn **Công việc** để mở Hôm nay. Lịch tháng cho phép chọn ngày, thêm việc và chỉnh riêng từng lượt. Nhóm, lịch lặp và các lượt đã gạch được lưu bằng IndexedDB trong trình duyệt trên thiết bị đang dùng.
 
+Mở **Cài đặt** từ Welcome hoặc Công việc để chọn giao diện, xem phiên bản và xuất công việc ra tệp JSON. Khi nhập tệp, kiểm tra số nhóm và công việc ở bước xem trước. Xác nhận sẽ thay thế toàn bộ công việc trên thiết bị. Giao diện và mốc xuất gần nhất được lưu riêng trên mỗi thiết bị.
+
 [Design system](design-system/MASTER.md) quy định màu sắc, kiểu chữ, bố cục và component dùng chung. Chọn **Design system** trên màn hình Welcome để mở trang xem token.
 
 ## Chạy local
@@ -16,7 +18,7 @@ npm run dev
 Để kiểm tra bản build và manifest PWA trên máy tính, mở URL localhost mà Vite in ra sau khi chạy:
 
 ```sh
-node --test tests/task-schedule.test.ts
+node --experimental-strip-types --test tests/*.test.ts
 npm run lint
 npm run build
 npm run preview

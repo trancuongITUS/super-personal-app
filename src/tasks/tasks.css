@@ -429,3 +429,5 @@
   .tasks { padding-inline: max(var(--space-8), env(safe-area-inset-left)) max(var(--space-8), env(safe-area-inset-right)); }
   .task-content-month { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 }
+
+.task-navigation { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }

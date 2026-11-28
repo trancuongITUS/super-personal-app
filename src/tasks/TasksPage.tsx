@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { displayDay, localDay, monthBounds, occurrences, overdue, type Occurrence, type Records } from './schedule'
-import { loadRecords, type Mutation } from './store'
+import { loadRecords, StaleFormError, subscribeStore, type Mutation } from './store'
 import TaskForm from './TaskForm'
 import MonthCalendar from './MonthCalendar'
 import './tasks.css'
@@ -10,8 +10,10 @@ export default function TasksPage() {
   const [calendar, setCalendar] = useState(false)
   const [selected, setSelected] = useState(today)
   const [filter, setFilter] = useState('')
-  const [records, setRecords] = useState<Records>()
-  const [editor, setEditor] = useState<{ row?: Occurrence }>()
+  const [data, setData] = useState<{ records: Records; generation: number }>()
+  const records = data?.records
+  const generation = data?.generation ?? 0
+  const [editor, setEditor] = useState<{ row?: Occurrence; generation: number }>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const writing = useRef(false)
@@ -20,10 +22,10 @@ export default function TasksPage() {
   const refresh = useCallback(() => {
     if (writing.current) return
     const request = ++version.current
-    void loadRecords().then(snapshot => {
+    void loadRecords(undefined, { snapshot: true }).then(snapshot => {
       if (request !== version.current) return
-      setRecords(snapshot)
-      setError('')
+      setData(snapshot)
+      setFilter(previous => snapshot.records.groups.some(group => group.id === previous) ? previous : '')
     }, () => {
       if (request === version.current) setError('Không đọc được dữ liệu. Hãy thử tải lại.')
     })
@@ -32,12 +34,16 @@ export default function TasksPage() {
     refresh()
     const onFocus = () => { setToday(localDay()); refresh() }
     const visible = () => { if (!document.hidden) onFocus() }
+    const unsubscribe = subscribeStore(refresh)
+    window.addEventListener('pageshow', onFocus)
     window.addEventListener('focus', onFocus)
     document.addEventListener('visibilitychange', visible)
     const midnight = new Date()
     midnight.setHours(24, 0, 0, 0)
     const timer = window.setTimeout(() => setToday(localDay()), midnight.getTime() - Date.now() + 10)
     return () => {
+      unsubscribe()
+      window.removeEventListener('pageshow', onFocus)
       window.clearTimeout(timer)
       window.removeEventListener('focus', onFocus)
       document.removeEventListener('visibilitychange', visible)
@@ -56,10 +62,11 @@ export default function TasksPage() {
     setBusy(true)
     setError('')
     try {
-      setRecords(await loadRecords(mutation))
+      const saved = await loadRecords(mutation, { snapshot: true, generation: editor?.generation ?? generation })
+      setData(saved)
       setEditor(undefined)
-    } catch {
-      setError('Chưa lưu được thay đổi. Hãy thử lại.')
+    } catch (cause) {
+      setError(cause instanceof StaleFormError ? cause.message : 'Chưa lưu được thay đổi. Hãy thử lại.')
     } finally {
       writing.current = false
       setBusy(false)
@@ -92,7 +99,7 @@ export default function TasksPage() {
             onChange={e => save({ change: { taskId: row.taskId, origin: row.origin, done: e.target.checked } })} />
             <span><strong className={row.done ? 'finished' : ''}>{row.name}</strong>
             <small>{records?.groups.find(g => g.id === row.groupId)?.name}{(old || row.date !== row.origin) && ' · Ngày gốc ' + displayDay(row.origin, { dateStyle: 'short' })}</small></span></label>
-          <div className="row-actions"><button className="task-quiet" disabled={busy} aria-label={'Sửa ' + row.name} onClick={() => setEditor({row})}>Sửa</button>
+          <div className="row-actions"><button className="task-quiet" disabled={busy} aria-label={'Sửa ' + row.name} onClick={() => setEditor({ row, generation })}>Sửa</button>
           <button className="task-quiet task-delete" disabled={busy} aria-label={'Xoá ' + row.name} onClick={() => {
             if (window.confirm('Xoá riêng lượt “' + row.name + '” ngày ' + displayDay(row.date) + '?')) void save({ change: { taskId: row.taskId, origin: row.origin, deleted: true } })
           }}>Xoá</button></div>
@@ -111,10 +118,13 @@ export default function TasksPage() {
   for (const row of rows) counts.set(row.date, (counts.get(row.date) ?? 0) + 1)
   return <main className="tasks">
     <header className="task-header">
-      <a className="ds-link task-back" href="?"><span aria-hidden="true">←</span> Super Personal</a>
+      <nav className="task-navigation" aria-label="Điều hướng ứng dụng">
+        <a className="ds-link task-back" href="?"><span aria-hidden="true">←</span> Super Personal</a>
+        <a className="ds-link" href="?view=settings&from=tasks">Cài đặt</a>
+      </nav>
       <div className="task-title">
         <h1 className="ds-display">Công việc</h1>
-        {records && !editor && <button className="primary task-add" disabled={busy} onClick={() => setEditor({})}>
+        {records && !editor && <button className="primary task-add" disabled={busy} onClick={() => setEditor({ generation })}>
           <span aria-hidden="true">+</span> Thêm công việc
         </button>}
       </div>
@@ -127,7 +137,7 @@ export default function TasksPage() {
       {records && !editor && <label className="task-filter">Nhóm<select disabled={busy} value={filter} onChange={e => setFilter(e.target.value)}>
         <option value="">Tất cả nhóm</option>{records.groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}</select></label>}
     </div>
-    {error && <div className="task-feedback"><span role="alert">{error}</span><button disabled={busy} onClick={refresh}>Tải lại dữ liệu</button></div>}
+    {error && <div className="task-feedback"><span role="alert">{error}</span><button disabled={busy} onClick={() => { setEditor(undefined); setError(''); refresh() }}>Tải lại dữ liệu</button></div>}
     {records ? (
       editor ? <TaskForm key={editor.row ? editor.row.taskId + editor.row.origin : 'new'} date={date} groups={records.groups}
         groupId={filter} row={editor.row} busy={busy} save={save} cancel={() => setEditor(undefined)} /> : (

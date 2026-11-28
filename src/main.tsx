@@ -3,14 +3,9 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
 
-const systemTheme = window.matchMedia('(prefers-color-scheme: dark)')
+import { initializeTheme } from './settings/theme'
 
-function applySystemTheme() {
-  document.documentElement.dataset.theme = systemTheme.matches ? 'dark' : 'light'
-}
-
-applySystemTheme()
-systemTheme.addEventListener('change', applySystemTheme)
+initializeTheme()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
