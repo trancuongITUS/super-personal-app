@@ -53,12 +53,12 @@ export default function TaskForm({ date, groups, groupId, row, busy, save, cance
     <fieldset disabled={busy} className="task-fields">
       <label className="task-field-wide">Tên công việc<input autoFocus required value={name} onChange={e => setName(e.target.value)} /></label>
       <label>Ngày<input type="date" min="0001-01-01" max="9999-12-31" required value={day} onChange={e => setDay(e.target.value)} /></label>
-      <label>Nhóm<select value={group} onChange={e => setGroup(e.target.value)}>
+      <label>Nhóm<select className="ds-select" value={group} onChange={e => setGroup(e.target.value)}>
         {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}<option value="">Tạo nhóm mới</option>
       </select></label>
       {!group && <label className="task-field-wide">Tên nhóm mới<input required value={newGroup} onChange={e => setNewGroup(e.target.value)} /></label>}
       {!row && <>
-        <label>Chu kỳ<select value={kind} onChange={e => setKind(e.target.value as Cycle)}>
+        <label>Chu kỳ<select className="ds-select" value={kind} onChange={e => setKind(e.target.value as Cycle)}>
           <option value="once">Một lần</option><option value="daily">Hằng ngày</option>
           <option value="workdays">Ngày làm việc (Thứ Hai–Thứ Sáu)</option>
           <option value="weekly">Hằng tuần</option>
@@ -66,14 +66,14 @@ export default function TaskForm({ date, groups, groupId, row, busy, save, cance
         </select></label>
         {kind === 'weekly' && <fieldset className="task-week"><legend>Ngày trong tuần</legend>{weekdays.map((label, i) =>
           <label key={label}><input type="checkbox" checked={days.includes(i)} onChange={e => setDays(e.target.checked ? [...days, i] : days.filter(d => d !== i))} />{label}</label>)}</fieldset>}
-        {kind === 'monthly' && <label>Ngày trong tháng<select value={monthDay} onChange={e => setMonthDay(Number(e.target.value))}>
+        {kind === 'monthly' && <label>Ngày trong tháng<select className="ds-select" value={monthDay} onChange={e => setMonthDay(Number(e.target.value))}>
           {Array.from({ length: 31 }, (_, i) => <option key={i + 1}>{i + 1}</option>)}
         </select><small className="ds-muted">Bỏ qua tháng thiếu ngày đã chọn.</small></label>}
-        {kind === 'last' && <label>Thứ cuối tháng<select value={weekday} onChange={e => setWeekday(Number(e.target.value))}>
+        {kind === 'last' && <label>Thứ cuối tháng<select className="ds-select" value={weekday} onChange={e => setWeekday(Number(e.target.value))}>
           {weekdays.map((label, i) => <option value={i} key={label}>{label}</option>)}</select></label>}
       </>}
       {validation && <p role="alert">{validation}</p>}
-      <div className="task-actions"><button type="button" onClick={cancel}>Huỷ</button><button className="primary" type="submit">{busy ? 'Đang lưu…' : 'Lưu công việc'}</button></div>
+      <div className="task-actions"><button type="button" onClick={cancel}>Huỷ</button><button className="ds-primary" type="submit">{busy ? 'Đang lưu…' : 'Lưu công việc'}</button></div>
     </fieldset>
   </form>
 }

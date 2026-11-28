@@ -48,3 +48,134 @@
   font-size: var(--text-label);
   font-weight: var(--weight-semibold);
 }
+
+.ds-controls button,
+.ds-select {
+  min-inline-size: 0;
+  min-block-size: var(--target-min);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  transition: background-color var(--motion-fast) var(--motion-ease),
+    border-color var(--motion-fast) var(--motion-ease);
+}
+
+.ds-select {
+  max-inline-size: 100%;
+  appearance: none;
+  padding-inline-end: var(--space-8);
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--color-text-muted) 50%),
+    linear-gradient(135deg, var(--color-text-muted) 50%, transparent 50%);
+  background-size: calc(var(--space-2) / 2) calc(var(--space-2) / 2);
+  background-position: right var(--space-4) center, right var(--space-3) center;
+  background-repeat: no-repeat;
+}
+
+@media (forced-colors: active) {
+  .ds-select { appearance: auto; background-image: none; }
+}
+
+.ds-controls button { cursor: pointer; font-weight: var(--weight-semibold); }
+.ds-controls button:disabled { opacity: .65; cursor: default; }
+.ds-controls button:enabled:hover { background: var(--color-accent-soft); }
+.ds-controls button:enabled:active { box-shadow: inset 0 0 0 1px currentColor; }
+
+.ds-controls .ds-primary {
+  padding-inline: var(--space-4);
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.ds-controls .ds-primary:enabled:hover { background: var(--color-accent-hover); }
+.ds-controls .ds-primary:enabled:active { background: var(--color-accent-pressed); }
+
+.ds-controls .ds-quiet {
+  min-inline-size: var(--target-min);
+  border-color: transparent;
+  color: var(--color-accent-text);
+  font-size: var(--text-label);
+}
+
+.ds-controls .ds-delete { color: var(--color-danger-text); }
+.ds-controls .ds-delete:enabled:hover { background: var(--color-danger-soft); }
+
+.ds-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+
+  padding-block: var(--space-3);
+  border-block: 1px solid var(--color-divider);
+}
+
+.ds-switch {
+  display: inline-flex;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+}
+
+.ds-switch button {
+  border-color: transparent;
+  border-radius: calc(var(--radius-control) - var(--space-1));
+  padding-inline: var(--space-3);
+  font-size: var(--text-label);
+  color: var(--color-text-muted);
+}
+
+.ds-switch button[aria-pressed=true] {
+  background: var(--color-accent-soft);
+  color: var(--color-accent-text);
+}
+
+@media (max-width: 25rem) {
+  .ds-switch { inline-size: 100%; }
+  .ds-switch button { flex: 1; }
+}
+
+.ds-page {
+  --page-gap: clamp(var(--space-4), 3vw, var(--space-6));
+  max-inline-size: var(--content-max);
+  margin-inline: auto;
+  padding-block: max(var(--space-5), env(safe-area-inset-top)) max(var(--space-12), env(safe-area-inset-bottom));
+  padding-inline: max(var(--space-5), env(safe-area-inset-left)) max(var(--space-5), env(safe-area-inset-right));
+}
+
+.ds-page-header { display: grid; gap: var(--space-3); }
+
+.ds-back {
+  justify-self: start;
+  text-decoration: none;
+  font-size: var(--text-label);
+}
+
+.ds-back:hover { text-decoration: underline; }
+
+.ds-page-title {
+  min-block-size: calc(var(--target-min) + var(--space-2));
+  padding-block-end: var(--space-2);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.ds-page-navigation { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
+
+@media (max-width: 25rem) {
+  .ds-page-title { gap: var(--space-2); }
+}
+
+@media (min-width: 52rem) {
+  .ds-page { padding-inline: max(var(--space-8), env(safe-area-inset-left)) max(var(--space-8), env(safe-area-inset-right)); }
+}
