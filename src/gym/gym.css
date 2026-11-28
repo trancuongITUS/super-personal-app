@@ -1,0 +1,56 @@
+.gym .ds-toolbar { margin-block: var(--page-gap); }
+.gym-actions, .gym-row, .gym-targets {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.gym input {
+  min-height: var(--target-min);
+  max-width: 100%;
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-control-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+}
+.gym select:disabled { opacity: .6; cursor: default; }
+.gym-date { display: block; margin: var(--space-1) 0 var(--space-4); color: var(--color-text-muted); }
+.gym-empty {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  padding-block: var(--space-12);
+}
+.gym-empty .module-icon { margin-bottom: var(--space-4); }
+.gym-empty p { max-width: 42ch; margin: var(--space-2) 0 var(--space-5); }
+.gym-columns, .gym-log { display: grid; gap: var(--space-4); align-items: start; }
+.gym-columns { margin-block: var(--space-4); }
+.gym-card { min-width: 0; }
+.gym-card p:last-child { margin-bottom: 0; }
+.gym-row { justify-content: space-between; }
+.gym label { display: grid; gap: var(--space-1); margin: var(--space-3) 0; font-size: var(--text-label); font-weight: var(--weight-semibold); }
+.gym .ds-select { font-size: var(--text-body); font-weight: var(--weight-medium); }
+.gym input { font-size: var(--text-body); font-weight: normal; }
+.gym .gym-weekday { grid-template-columns: minmax(min-content, 1fr) minmax(0, 2fr); align-items: center; border-top: 1px solid var(--color-divider); padding-top: var(--space-2); margin: var(--space-2) 0 0; }
+.gym fieldset { min-width: 0; margin: var(--space-5) 0; padding: var(--space-3); border: 1px solid var(--color-divider); border-radius: var(--radius-control); }
+.gym legend { padding-inline: var(--space-1); font-weight: var(--weight-bold); }
+.gym-targets input { width: var(--space-16); }
+.gym-exercise { min-width: 0; padding: var(--space-4); }
+.gym-exercise .gym-row { margin-bottom: var(--space-4); }
+.gym h2, .gym-log h3, .gym legend { overflow-wrap: anywhere; }
+.gym table { width: 100%; border-collapse: collapse; table-layout: fixed; font-variant-numeric: tabular-nums; text-align: center; }
+.gym th, .gym td { padding: var(--space-1); border-bottom: 1px solid var(--color-divider); }
+.gym thead { background: var(--color-canvas); color: var(--color-text-muted); font-size: var(--text-label); }
+.gym thead small { display: block; font: inherit; }
+.gym .gym-current { background: var(--color-accent-soft); color: var(--color-accent-text); }
+.gym td input { width: 100%; padding-inline: 0; text-align: center; font-variant-numeric: tabular-nums; }
+.gym input[aria-invalid="true"] { border-color: var(--color-danger-text); }
+.gym [role="alert"] { background: var(--color-danger-soft); color: var(--color-danger-text); padding: var(--space-3); border-radius: var(--radius-control); }
+.gym .gym-next { position: sticky; bottom: max(var(--space-2), env(safe-area-inset-bottom)); justify-self: end; }
+@media (min-width: 48rem) {
+  .gym-columns { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+}
+.gym-library { border-top: 1px solid var(--color-divider); margin-top: var(--space-5); padding-top: var(--space-2); }

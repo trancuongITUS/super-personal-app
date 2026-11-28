@@ -2,6 +2,8 @@
 
 Ứng dụng cá nhân dựng bằng React, TypeScript và Vite. Từ Welcome, chọn **Công việc** để mở Hôm nay. Lịch tháng cho phép chọn ngày, thêm việc và chỉnh riêng từng lượt. Nhóm, lịch lặp và các lượt đã gạch được lưu bằng IndexedDB trong trình duyệt trên thiết bị đang dùng.
 
+Mở **Gym → Giáo án tuần** để soạn buổi tập, đặt rep mục tiêu cho từng set và gán buổi cho từng ngày. Trong **Hôm nay**, nhập kg và rep bên cạnh kết quả lần gần nhất tập cùng buổi. Nhật ký tự lưu trên thiết bị bằng IndexedDB riêng. Tệp sao lưu Công việc chỉ chứa dữ liệu Công việc.
+
 Mở **Cài đặt** từ Welcome hoặc Công việc để chọn giao diện, xem phiên bản và xuất công việc ra tệp JSON. Khi nhập tệp, kiểm tra số nhóm và công việc ở bước xem trước. Xác nhận sẽ thay thế toàn bộ công việc trên thiết bị. Giao diện và mốc xuất gần nhất được lưu riêng trên mỗi thiết bị.
 
 [Design system](design-system/MASTER.md) quy định màu sắc, kiểu chữ, bố cục và component dùng chung. Chọn **Design system** trên màn hình Welcome để mở trang xem token.
