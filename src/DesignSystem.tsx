@@ -72,21 +72,25 @@ function formatToken(name: string, value: string) {
 function DesignSystem() {
   const preview = useRef<HTMLDivElement>(null)
   const [theme, setTheme] = useState<Theme>('system')
+  const [systemDark, setSystemDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches)
+  const previewTheme = theme === 'system' ? (systemDark ? 'dark' : 'light') : theme
   const [values, setValues] = useState<Record<string, string>>({})
   const [motionAtEnd, setMotionAtEnd] = useState(false)
 
   useLayoutEffect(() => {
     document.title = 'Design system · Super Personal'
+    const media = matchMedia('(prefers-color-scheme: dark)')
+    const sync = () => setSystemDark(media.matches)
+    media.addEventListener('change', sync)
+    sync()
+    return () => media.removeEventListener('change', sync)
   }, [])
 
   useLayoutEffect(() => {
     const element = preview.current
     if (!element) return
 
-    const preferences = [
-      window.matchMedia('(prefers-color-scheme: dark)'),
-      window.matchMedia('(prefers-reduced-motion: reduce)'),
-    ]
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
 
     const readTokens = () => {
       const styles = getComputedStyle(element)
@@ -96,14 +100,12 @@ function DesignSystem() {
     }
 
     readTokens()
-    for (const preference of preferences) preference.addEventListener('change', readTokens)
-    return () => {
-      for (const preference of preferences) preference.removeEventListener('change', readTokens)
-    }
-  }, [theme])
+    reducedMotion.addEventListener('change', readTokens)
+    return () => reducedMotion.removeEventListener('change', readTokens)
+  }, [previewTheme])
 
   return (
-    <div className="library-shell" data-theme={theme === 'system' ? undefined : theme} ref={preview}>
+    <div className="library-shell" data-theme={previewTheme} ref={preview}>
       <header className="library-top">
         <div className="library-boundary library-top-inner">
           <a className="ds-link library-home" href="./">
