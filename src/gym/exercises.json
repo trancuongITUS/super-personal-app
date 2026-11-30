@@ -50,6 +50,11 @@
     "muscleGroup": "chest"
   },
   {
+    "id": "seated-pec-deck-fly",
+    "name": "Seated Pec Deck Fly",
+    "muscleGroup": "chest"
+  },
+  {
     "id": "deadlift",
     "name": "Deadlift",
     "muscleGroup": "back"
@@ -102,6 +107,11 @@
   {
     "id": "dumbbell-shoulder-press",
     "name": "Dumbbell Shoulder Press",
+    "muscleGroup": "shoulders"
+  },
+  {
+    "id": "machine-shoulder-press",
+    "name": "Machine Shoulder Press",
     "muscleGroup": "shoulders"
   },
   {
@@ -165,8 +175,18 @@
     "muscleGroup": "triceps"
   },
   {
+    "id": "single-arm-cable-triceps-pushdown",
+    "name": "Single-Arm Cable Triceps Pushdown",
+    "muscleGroup": "triceps"
+  },
+  {
     "id": "overhead-triceps-extension",
     "name": "Overhead Triceps Extension",
+    "muscleGroup": "triceps"
+  },
+  {
+    "id": "cable-overhead-triceps-extension",
+    "name": "Cable Overhead Triceps Extension",
     "muscleGroup": "triceps"
   },
   {

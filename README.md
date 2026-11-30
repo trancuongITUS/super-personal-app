@@ -29,3 +29,7 @@ npm run preview
 ```
 
 Bản build tĩnh nằm trong `dist/`. Khi thử cài trên điện thoại, hãy mở ứng dụng qua HTTPS và làm theo hướng dẫn trên trang Welcome. Địa chỉ IP nội mạng qua HTTP không đáp ứng yêu cầu cài đặt PWA của các trình duyệt yêu cầu secure context.
+
+### Gym exercise illustrations
+
+[Exercise data by RepDB (repdb.co)](https://repdb.co). The Gym exercise picker uses locally packaged illustrations from the [RepDB free dataset](https://github.com/RepDB/exercise-dataset) under its [Free Tier License](https://github.com/RepDB/exercise-dataset/blob/main/LICENSE-DATA.md). The GIFs alternate between the supplied start and peak poses. Plank uses the supplied hold illustration.

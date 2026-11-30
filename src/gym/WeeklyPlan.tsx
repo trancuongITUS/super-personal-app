@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import ExercisePreview from './ExercisePreview'
 import catalog from './exercises.json'
 import type { Plan, Template } from './model'
 import { savePlan } from './store'
@@ -80,6 +81,7 @@ export default function WeeklyPlan({ initial, onSaved }: { initial: Plan; onSave
           {!picked && <option value="">Không tìm thấy bài tập</option>}
           {matches.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
         </select></label>
+        {picked && <ExercisePreview key={picked.id} id={picked.id} name={picked.name} />}
         <button disabled={!picked} onClick={() => picked && update({ ...template, exercises: [...template.exercises,
           { id: crypto.randomUUID(), exerciseId: picked.id, targets: [8] }] })}>Thêm bài</button>
         </div>
