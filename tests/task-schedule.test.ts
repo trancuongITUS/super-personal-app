@@ -4,7 +4,7 @@ import { occurrences, overdue, workdayRule } from '../src/tasks/schedule.ts'
 import type { Records, Rule } from '../src/tasks/schedule.ts'
 
 function fixture(start: string, rule: Rule): Records {
-  return { tasks: [{ id: 'a', name: 'Report', groupId: 'work', start, rule }], groups: [], changes: [] }
+  return { tasks: [{ id: 'a', name: 'Report', groupId: 'work', start, rule }], groups: [], changes: [], unscheduledTasks: [] }
 }
 test('weekly starts on the effective day and crosses years', () => {
   const data = fixture('2024-12-31', { kind: 'weekly', weekdays: [2, 4] })

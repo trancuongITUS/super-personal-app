@@ -8,7 +8,8 @@ export type Rule =
 export const workdayRule: Rule = { kind: 'weekly', weekdays: [1, 2, 3, 4, 5] }
 
 export interface Group { id: string; name: string }
-export interface Task { id: string; name: string; groupId: string; start: Day; rule: Rule }
+export interface UnscheduledTask { id: string; name: string; groupId: string }
+export interface Task extends UnscheduledTask { start: Day; rule: Rule }
 export interface Occurrence {
   taskId: string
   origin: Day
@@ -19,7 +20,7 @@ export interface Occurrence {
 }
 export type Change = Pick<Occurrence, 'taskId' | 'origin'> &
   Partial<Pick<Occurrence, 'date' | 'name' | 'groupId' | 'done'>> & { deleted?: boolean }
-export interface Records { groups: Group[]; tasks: Task[]; changes: Change[] }
+export interface Records { groups: Group[]; tasks: Task[]; unscheduledTasks: UnscheduledTask[]; changes: Change[] }
 
 export function localDay(now = new Date()): Day {
   return [String(now.getFullYear()).padStart(4, '0'), ...[now.getMonth() + 1, now.getDate()].map(n => String(n).padStart(2, '0'))].join('-')

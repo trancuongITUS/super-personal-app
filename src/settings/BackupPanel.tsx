@@ -105,8 +105,8 @@ export default function BackupPanel({ appVersion }: { appVersion: string }) {
     </div>
     {preview && <div className="restore-preview">
       <h3>Xem trước bản sao</h3>
-      <p>Tạo lúc {localTime(preview.backup.exportedAt)}<br/>{preview.backup.records.groups.length} nhóm · {preview.backup.records.tasks.length} công việc</p>
-      <p>Dữ liệu công việc trên thiết bị sẽ được thay thế.{!preview.backup.records.tasks.length && ' Danh sách công việc sẽ trống.'}</p>
+      <p>Tạo lúc {localTime(preview.backup.exportedAt)}<br/>{preview.backup.records.groups.length} nhóm · {preview.backup.records.tasks.length} việc đã xếp lịch · {preview.backup.records.unscheduledTasks.length} việc chưa xếp lịch</p>
+      <p>Dữ liệu công việc trên thiết bị sẽ được thay thế.{!preview.backup.records.tasks.length && !preview.backup.records.unscheduledTasks.length && ' Danh sách công việc sẽ trống.'}</p>
       <div className="settings-actions"><button disabled={busy} onClick={() => { setPreview(undefined); setMessage('Đã hủy khôi phục.') }}>Hủy</button>
         <button className="replace-button" disabled={busy} onClick={() => run(confirmRestore)}>Thay thế dữ liệu hiện tại</button></div>
     </div>}

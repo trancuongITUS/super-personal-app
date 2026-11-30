@@ -6,6 +6,7 @@ import { occurrences, overdue, type Records } from '../src/tasks/schedule.ts'
 const records: Records = {
   groups: [{ id: 'a', name: 'Công ty' }, { id: 'b', name: 'Gia đình' }],
   tasks: [{ id: 'daily', name: 'Daily', groupId: 'a', start: '2026-11-20', rule: { kind: 'daily' } }],
+  unscheduledTasks: [{ id: 'next', name: 'Kế hoạch', groupId: 'b' }],
   changes: [
     { taskId: 'daily', origin: '2026-11-20', done: true },
     { taskId: 'daily', origin: '2026-11-21', deleted: true },
@@ -25,12 +26,12 @@ test('backup preserves records, overdue and filtered calendar across a round tri
 })
 
 test('empty backups and older app versions are supported', () => {
-  const empty = createBackup({ tasks: [], groups: [], changes: [] }, '0.0.0')
+  const empty = createBackup({ tasks: [], groups: [], changes: [], unscheduledTasks: [] }, '0.0.0')
   assert.deepEqual(parseBackup(JSON.stringify(empty)), empty)
 })
 
 test('malformed, incomplete, foreign or unsupported backup rejected', () => {
-  for (const patch of [{ appId: 'other' }, { schemaVersion: 2 }, { exportedAt: '2023-02-29T10:00:00Z' }, { records: { tasks: [], groups: [] } }, { records: null }]) {
+  for (const patch of [{ appId: 'other' }, { schemaVersion: 3 }, { exportedAt: '2023-02-29T10:00:00Z' }, { records: { tasks: [], groups: [] } }, { records: null }]) {
     assert.throws(() => parseBackup(JSON.stringify({ ...snapshot, ...patch })))
   }
   assert.throws(() => parseBackup('{'))
@@ -49,4 +50,27 @@ test('duplicate keys, invalid rules, invalid dates and broken references rejecte
   for (const patch of patches) {
     assert.throws(() => parseBackup(JSON.stringify({ ...snapshot, records: { ...records, ...patch } })))
   }
+})
+
+test('v1 restores occurrence changes and clears unscheduled work', () => {
+  const { groups, tasks, changes } = records
+  const legacy = { ...snapshot, schemaVersion: 1, records: { groups, tasks, changes } }
+  assert.deepEqual(parseBackup(JSON.stringify(legacy)).records, { groups, tasks, changes, unscheduledTasks: [] })
+})
+
+test('v2 can contain only unscheduled work', () => {
+  const waiting = { ...records, tasks: [], changes: [] }
+  const backup = createBackup(waiting, '1.2.0')
+  assert.equal(backup.schemaVersion, 2)
+  assert.deepEqual(parseBackup(JSON.stringify(backup)).records, waiting)
+})
+
+test('v2 rejects invalid waiting lists and changes pointing to unscheduled work', () => {
+  const row = records.unscheduledTasks[0]
+  for (const patch of [
+    { unscheduledTasks: undefined }, { unscheduledTasks: [row, row] },
+    { unscheduledTasks: [{ ...row, id: records.tasks[0].id }] },
+    { unscheduledTasks: [{ ...row, groupId: 'unknown' }] },
+    { changes: [{ ...records.changes[0], taskId: row.id }] },
+  ]) assert.throws(() => parseBackup(JSON.stringify({ ...snapshot, records: { ...records, ...patch } })))
 })

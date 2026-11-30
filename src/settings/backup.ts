@@ -3,14 +3,15 @@ import { occurrences, type Change, type Records, type Rule, type Task } from '..
 const appId = 'super-personal-app'
 export interface Backup {
   appId: typeof appId
-  schemaVersion: 1
+  schemaVersion: 1 | 2
   appVersion: string
   exportedAt: string
   records: Records
 }
 
 export function createBackup(records: Records, appVersion: string, now = new Date()): Backup {
-  return { appId, schemaVersion: 1, exportedAt: now.toISOString(), appVersion, records }
+  const unscheduledTasks = records.unscheduledTasks.map(({ id, name, groupId }) => ({ id, name, groupId }))
+  return { appId, schemaVersion: 2, exportedAt: now.toISOString(), appVersion, records: { ...records, unscheduledTasks } }
 }
 
 function requireValid(condition: unknown, message: string): asserts condition {
@@ -54,7 +55,7 @@ function parseRule(value: unknown): Rule {
   }
 }
 
-function parseRecords(value: unknown): Records {
+function parseRecords(value: unknown, version: 1 | 2): Records {
   const raw = object(value)
   requireValid(Array.isArray(raw.groups) && Array.isArray(raw.tasks) && Array.isArray(raw.changes), 'Bản sao cần có đủ danh sách nhóm, công việc và thay đổi từng lượt.')
   const groups = raw.groups.map(entry => {
@@ -74,6 +75,16 @@ function parseRecords(value: unknown): Records {
   })
   const byId = new Map(tasks.map(t => [t.id, t]))
   requireValid(byId.size === tasks.length, 'Mã công việc bị trùng.')
+  const waiting = version === 1 ? [] : raw.unscheduledTasks
+  requireValid(Array.isArray(waiting), 'Bản sao cần có danh sách việc chưa xếp lịch.')
+  const taskIds = new Set(byId.keys())
+  const unscheduledTasks = waiting.map(entry => {
+    const row = object(entry)
+    const id = string(row.id)
+    requireValid(!taskIds.has(id), 'Mã công việc bị trùng.')
+    taskIds.add(id)
+    return { id, name: string(row.name), groupId: groupId(row.groupId) }
+  })
   const keys = new Set<string>()
   const changes = raw.changes.map(entry => {
     const c = object(entry)
@@ -81,7 +92,7 @@ function parseRecords(value: unknown): Records {
     const origin = day(c.origin)
     const task = byId.get(taskId)
     requireValid(task, 'Công việc được tham chiếu không tồn tại.')
-    requireValid(occurrences({ tasks: [task], groups: [], changes: [] }, origin, origin).length, 'Ngày gốc không thuộc lịch công việc.')
+    requireValid(occurrences({ tasks: [task], groups: [], changes: [], unscheduledTasks: [] }, origin, origin).length, 'Ngày gốc không thuộc lịch công việc.')
     const key = taskId + '/' + origin
     requireValid(!keys.has(key), 'Khóa lượt công việc bị trùng.')
     keys.add(key)
@@ -97,7 +108,7 @@ function parseRecords(value: unknown): Records {
     }
     return change
   })
-  return { groups, tasks, changes }
+  return { groups, tasks, changes, unscheduledTasks }
 }
 
 export function parseBackup(text: string): Backup {
@@ -105,10 +116,10 @@ export function parseBackup(text: string): Backup {
   try { json = JSON.parse(text) } catch { throw new Error('Tệp JSON không đọc được.') }
   const raw = object(json)
   requireValid(raw.appId === appId, 'Tệp không thuộc ứng dụng này.')
-  requireValid(raw.schemaVersion === 1, 'Phiên bản định dạng bản sao chưa được hỗ trợ.')
+  requireValid(raw.schemaVersion === 1 || raw.schemaVersion === 2, 'Phiên bản định dạng bản sao chưa được hỗ trợ.')
   const exportedAt = raw.exportedAt
   requireValid(typeof exportedAt === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/.test(exportedAt), 'Thời điểm xuất không hợp lệ.')
   const timestamp = new Date(exportedAt)
   requireValid(Number.isFinite(timestamp.getTime()) && timestamp.toISOString().slice(0, 19) === exportedAt.slice(0, 19), 'Thời điểm xuất không hợp lệ.')
-  return { appId, schemaVersion: 1, exportedAt, appVersion: string(raw.appVersion), records: parseRecords(raw.records) }
+  return { appId, schemaVersion: raw.schemaVersion, exportedAt, appVersion: string(raw.appVersion), records: parseRecords(raw.records, raw.schemaVersion) }
 }

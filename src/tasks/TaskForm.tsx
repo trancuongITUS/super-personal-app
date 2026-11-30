@@ -8,12 +8,13 @@ interface Props {
   date: string
   groups: Group[]
   groupId: string
+  unscheduled?: boolean
   row?: Occurrence
   busy: boolean
   save: (mutation: Mutation) => void
   cancel: () => void
 }
-export default function TaskForm({ date, groups, groupId, row, busy, save, cancel }: Props) {
+export default function TaskForm({ date, groups, groupId, row, unscheduled, busy, save, cancel }: Props) {
   const [name, setName] = useState(row?.name ?? '')
   const [day, setDay] = useState(row?.date ?? date)
   const [group, setGroup] = useState(row?.groupId || groupId || groups[0]?.id || '')
@@ -23,6 +24,7 @@ export default function TaskForm({ date, groups, groupId, row, busy, save, cance
   const [weekday, setWeekday] = useState(civil(date).getUTCDay())
   const [monthDay, setMonthDay] = useState(civil(date).getUTCDate())
   const [validation, setValidation] = useState('')
+  const title = row ? 'Sửa lượt công việc' : unscheduled ? 'Thêm việc lớn' : 'Thêm công việc'
   function submit(event: FormEvent) {
     event.preventDefault()
     if (!name.trim()) return setValidation('Hãy nhập tên công việc.')
@@ -37,6 +39,9 @@ export default function TaskForm({ date, groups, groupId, row, busy, save, cance
         ...(day !== row.date && { date: day }),
       } })
     } else {
+      const id = Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8, '0')).join('')
+      const task = { id, name: name.trim(), groupId: selected }
+      if (unscheduled) return save({ group: added, unscheduled: task })
       let rule: Rule
       switch (kind) {
         case 'workdays': rule = workdayRule; break
@@ -45,19 +50,19 @@ export default function TaskForm({ date, groups, groupId, row, busy, save, cance
         case 'last': rule = { kind, weekday }; break
         default: rule = { kind }
       }
-      save({ group: added, task: { id: Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8, '0')).join(''), name: name.trim(), start: day, groupId: selected, rule } })
+      save({ group: added, task: { ...task, start: day, rule } })
     }
   }
   return <form className="ds-surface task-form" aria-labelledby="task-form-title" onSubmit={submit}>
-    <h2 className="ds-heading" id="task-form-title">{row ? 'Sửa lượt công việc' : 'Thêm công việc'}</h2>
+    <h2 className="ds-heading" id="task-form-title">{title}</h2>
     <fieldset disabled={busy} className="task-fields">
       <label className="task-field-wide">Tên công việc<input autoFocus required value={name} onChange={e => setName(e.target.value)} /></label>
-      <label>Ngày<input type="date" min="0001-01-01" max="9999-12-31" required value={day} onChange={e => setDay(e.target.value)} /></label>
+      {!unscheduled && <label>Ngày<input type="date" min="0001-01-01" max="9999-12-31" required value={day} onChange={e => setDay(e.target.value)} /></label>}
       <label>Nhóm<select className="ds-select" value={group} onChange={e => setGroup(e.target.value)}>
         {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}<option value="">Tạo nhóm mới</option>
       </select></label>
       {!group && <label className="task-field-wide">Tên nhóm mới<input required value={newGroup} onChange={e => setNewGroup(e.target.value)} /></label>}
-      {!row && <>
+      {!row && !unscheduled && <>
         <label>Chu kỳ<select className="ds-select" value={kind} onChange={e => setKind(e.target.value as Cycle)}>
           <option value="once">Một lần</option><option value="daily">Hằng ngày</option>
           <option value="workdays">Ngày làm việc (Thứ Hai–Thứ Sáu)</option>

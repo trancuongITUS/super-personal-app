@@ -240,6 +240,8 @@
   border-radius: var(--radius-control);
 }
 
+.row-actions { flex-wrap: wrap; justify-content: flex-end; }
+
 .task-actions {
   justify-content: flex-end;
   padding-block-start: var(--space-4);
