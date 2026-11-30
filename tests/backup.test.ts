@@ -8,7 +8,7 @@ const records: Records = {
   tasks: [{ id: 'daily', name: 'Daily', groupId: 'a', start: '2026-11-20', rule: { kind: 'daily' } }],
   unscheduledTasks: [{ id: 'next', name: 'Kế hoạch', groupId: 'b' }],
   changes: [
-    { taskId: 'daily', origin: '2026-11-20', done: true },
+    { taskId: 'daily', origin: '2026-11-20', done: true, position: 0 },
     { taskId: 'daily', origin: '2026-11-21', deleted: true },
     { taskId: 'daily', origin: '2026-11-22', date: '2026-11-19', done: false, name: 'A', groupId: 'b' },
     { taskId: 'daily', origin: '2026-11-23', date: '2026-11-19' },
@@ -43,7 +43,7 @@ test('duplicate keys, invalid rules, invalid dates and broken references rejecte
   const patches = [
     { tasks: [task, task] }, { groups: [...records.groups, records.groups[0]] }, { changes: [change, change] },
     { tasks: [{ ...task, groupId: 'missing' }] }, { tasks: [{ ...task, start: '2026-02-30' }] },
-    { changes: [{ ...change, taskId: 'missing' }] }, { changes: [{ ...change, done: 'false' }] },
+    { changes: [{ ...change, taskId: 'missing' }] }, { changes: [{ ...change, position: -1 }] }, { changes: [{ ...change, done: 'false' }] },
     { changes: [{ ...change, groupId: 'missing' }] }, { changes: [{ ...change, origin: '2026-10-20' }] },
     ...[{ kind: 'last', weekday: 7 }, { kind: 'monthly', day: 0 }, { kind: 'weekly', weekdays: [1, 1] }, { kind: 'weekly', weekdays: [] }, { kind: 'unknown' }].map(rule => ({ tasks: [{ ...task, rule }] })),
   ]

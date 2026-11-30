@@ -1,3 +1,4 @@
+import { newTaskId, occurrences } from './schedule.ts'
 import type { Change, Group, Records, Task, UnscheduledTask } from './schedule'
 
 const dataStores = ['groups', 'tasks', 'changes', 'unscheduledTasks'] as const
@@ -33,8 +34,16 @@ interface Metadata {
   lastExport: { at: string; revision: number } | null
 }
 type Snapshot = Metadata & { records: Records }
+export type TaskRef = { taskId: string; origin: string }
+export interface Placement {
+  source: { waiting: string } | TaskRef
+  date: string
+  anchor?: TaskRef
+  after?: boolean
+}
 export type Mutation = (
   | { task: Task } | { change: Change } | { unscheduled: UnscheduledTask }
+  | { place: Placement }
   | { schedule: { id: string; start: string } } | { unschedule: { id: string; origin: string } }
 ) & { group?: Group }
 
@@ -109,7 +118,7 @@ export function restoreRecords(records: Records, expectedRevision: number) {
 
 export class StaleFormError extends Error {}
 
-async function applyMutation(tx: IDBTransaction, write: Mutation) {
+async function applyMutation(tx: IDBTransaction, write: Mutation, meta: Metadata) {
   const groups = tx.objectStore('groups')
   const tasks = tx.objectStore('tasks')
   const waiting = tx.objectStore('unscheduledTasks')
@@ -120,7 +129,25 @@ async function applyMutation(tx: IDBTransaction, write: Mutation) {
   }
 
   if (write.group) groups.put(write.group)
-  if ('schedule' in write) {
+  if ('place' in write) {
+    const { source, date, anchor, after } = write.place
+    const moving = 'waiting' in source ? { taskId: source.waiting, origin: date } : source
+    if ('waiting' in source) await applyMutation(tx, { schedule: { id: source.waiting, start: date } }, meta)
+    const { records } = await snapshot(tx, meta)
+    const rows = occurrences(records, date, date)
+    const indexOf = (ref: TaskRef) => rows.findIndex(row => row.taskId === ref.taskId && row.origin === ref.origin)
+    const from = indexOf(moving)
+    if (from < 0 || (anchor && indexOf(anchor) < 0)) throw stale()
+    if (anchor && from === indexOf(anchor)) return false
+    const [row] = rows.splice(from, 1)
+    const to = anchor ? indexOf(anchor) + Number(!!after) : rows.length
+    if (!('waiting' in source) && from === to) return false
+    rows.splice(to, 0, row)
+    const prior = new Map(records.changes.map(change => [change.taskId + '/' + change.origin, change]))
+    rows.forEach(({ taskId, origin, position }, index) => {
+      if (position !== index) changes.put({ ...prior.get(taskId + '/' + origin), taskId, origin, position: index })
+    })
+  } else if ('schedule' in write) {
     const { id, start } = write.schedule
     const source: UnscheduledTask | undefined = await result(waiting.get(id))
     if (!source || await result(tasks.getKey(id))) throw stale()
@@ -134,20 +161,30 @@ async function applyMutation(tx: IDBTransaction, write: Mutation) {
     const { id, origin } = write.unschedule
     const task: Task | undefined = await result(tasks.get(id))
     const change: Change | undefined = await result(changes.get([id, origin]))
-    if (task?.rule.kind !== 'once' || task.start !== origin || change?.deleted || await result(waiting.getKey(id))) throw stale()
+    if (!task || change?.deleted) throw stale()
+    if (change?.done) throw new StaleFormError('Công việc đã hoàn thành nên không thể đưa về Việc lớn.')
+    const isOnce = task.rule.kind === 'once'
+    if (!occurrences({ tasks: [task], groups: [], changes: [], unscheduledTasks: [] }, origin, origin).length) throw stale()
+    const waitingId = isOnce ? id : newTaskId()
+    if (await result(waiting.getKey(waitingId)) || (!isOnce && await result(tasks.getKey(waitingId)))) throw stale()
     const groupId = change?.groupId ?? task.groupId
     await checkGroup(groupId)
-    waiting.add({ id, name: change?.name ?? task.name, groupId })
-    // Compound keys start with taskId. An array sorts after every string origin.
-    changes.delete(IDBKeyRange.bound([id], [id, []]))
-    tasks.delete(id)
+    waiting.add({ id: waitingId, name: change?.name ?? task.name, groupId })
+    if (isOnce) {
+      changes.delete(IDBKeyRange.bound([id], [id, []]))
+      tasks.delete(id)
+    } else {
+      changes.put({ ...change, taskId: id, origin, deleted: true })
+    }
   } else if ('change' in write) {
     const change = write.change
     const task: Task | undefined = await result(tasks.get(change.taskId))
     const existing: Change | undefined = await result(changes.get([change.taskId, change.origin]))
     if (!task || (task.rule.kind === 'once' && task.start !== change.origin) || existing?.deleted) throw stale()
     await checkGroup(change.groupId ?? existing?.groupId ?? task.groupId)
-    changes.put({ ...existing, ...change })
+    const merged = { ...existing, ...change }
+    if (change.date && change.date !== (existing?.date ?? change.origin)) delete merged.position
+    changes.put(merged)
   } else {
     const scheduled = 'task' in write
     const task = scheduled ? write.task : write.unscheduled
@@ -156,6 +193,7 @@ async function applyMutation(tx: IDBTransaction, write: Mutation) {
     const destination = scheduled ? tasks : waiting
     destination.add(task)
   }
+  return true
 }
 
 export function loadRecords(write?: Mutation): Promise<Records>
@@ -166,8 +204,7 @@ export async function loadRecords(write?: Mutation, options?: { snapshot: true; 
       if (options?.generation !== undefined && options.generation !== meta.generation) {
         throw new StaleFormError('Dữ liệu đã được khôi phục. Hãy tải lại trước khi chỉnh sửa.')
       }
-      await applyMutation(tx, write)
-      meta.revision++
+      if (await applyMutation(tx, write, meta)) meta.revision++
     }
     return snapshot(tx, meta)
   })

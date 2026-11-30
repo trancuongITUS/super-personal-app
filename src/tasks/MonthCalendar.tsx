@@ -1,5 +1,7 @@
 import { civil, displayDay, monthBounds, shift } from './schedule'
 
+import { useDroppable } from '@dnd-kit/core'
+
 interface Props { date: string; today: string; counts: Map<string, number>; busy: boolean; select: (day: string) => void }
 export default function MonthCalendar({ date, today, counts, busy, select }: Props) {
   const [first, last] = monthBounds(date)
@@ -16,10 +18,15 @@ export default function MonthCalendar({ date, today, counts, busy, select }: Pro
       {Array.from({ length: civil(last).getUTCDate() }, (_, i) => {
         const day = first.slice(0, 8) + String(i + 1).padStart(2, '0')
         const count = counts.get(day) ?? 0
-        return <button key={day} disabled={busy} aria-label={displayDay(day) + (count ? ', ' + count + ' công việc' : '')}
-          aria-current={day === today ? 'date' : undefined} aria-pressed={day === date} onClick={() => select(day)}>
-          {i + 1}{count > 0 && <i className="calendar-dot" />}</button>
+        return <CalendarDay key={day} day={day} count={count} date={date} today={today} busy={busy} select={select} />
       })}
     </div>
   </section>
+}
+
+function CalendarDay({ day, count, date, today, busy, select }: Omit<Props, 'counts'> & { day: string; count: number }) {
+  const { setNodeRef, isOver } = useDroppable({ id: 'calendar-' + day, data: { date: day, calendar: true } })
+  return <button ref={setNodeRef} data-over={isOver} disabled={busy} aria-label={displayDay(day) + (count ? ', ' + count + ' công việc' : '')}
+    aria-current={day === today ? 'date' : undefined} aria-pressed={day === date} onClick={() => select(day)}>
+    {Number(day.slice(-2))}{count > 0 && <i className="calendar-dot" />}</button>
 }

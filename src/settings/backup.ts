@@ -97,6 +97,10 @@ function parseRecords(value: unknown, version: 1 | 2): Records {
     requireValid(!keys.has(key), 'Khóa lượt công việc bị trùng.')
     keys.add(key)
     const change: Change = { taskId, origin }
+    if ('position' in c) {
+      requireValid(typeof c.position === 'number' && Number.isSafeInteger(c.position) && c.position >= 0, 'Thứ tự công việc không hợp lệ.')
+      change.position = c.position
+    }
     if ('date' in c) change.date = day(c.date)
     if ('name' in c) change.name = string(c.name)
     if ('groupId' in c) change.groupId = groupId(c.groupId)
