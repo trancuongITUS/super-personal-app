@@ -1,6 +1,6 @@
 import PageHeader from '../PageHeader'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { displayDay, localDay, monthBounds, occurrences, overdue, type Occurrence, type Records } from './schedule'
+import { displayDay, localDay, monthBounds, occurrences, overdue, type Occurrence, type Records, type UnscheduledTask } from './schedule'
 import { loadRecords, StaleFormError, subscribeStore, type Mutation } from './store'
 import TaskForm from './TaskForm'
 import MonthCalendar from './MonthCalendar'
@@ -14,7 +14,8 @@ export default function TasksPage() {
   const [data, setData] = useState<{ records: Records; generation: number }>()
   const records = data?.records
   const generation = data?.generation ?? 0
-  const [editor, setEditor] = useState<{ row?: Occurrence; generation: number }>()
+  const [editor, setEditor] = useState<{ row?: Occurrence; unscheduled?: boolean; schedule?: UnscheduledTask; generation: number }>()
+  const [expanded, setExpanded] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const writing = useRef(false)
@@ -71,6 +72,7 @@ export default function TasksPage() {
     } finally {
       writing.current = false
       setBusy(false)
+      refresh()
     }
   }
   function list(rows: Occurrence[], old = false) {
@@ -100,7 +102,9 @@ export default function TasksPage() {
             onChange={e => save({ change: { taskId: row.taskId, origin: row.origin, done: e.target.checked } })} />
             <span><strong className={row.done ? 'finished' : ''}>{row.name}</strong>
             <small>{records?.groups.find(g => g.id === row.groupId)?.name}{(old || row.date !== row.origin) && ' · Ngày gốc ' + displayDay(row.origin, { dateStyle: 'short' })}</small></span></label>
-          <div className="row-actions"><button className="ds-quiet" disabled={busy} aria-label={'Sửa ' + row.name} onClick={() => setEditor({ row, generation })}>Sửa</button>
+          <div className="row-actions">{onceIds.has(row.taskId) && <button className="ds-quiet" disabled={busy}
+            onClick={() => save({ unschedule: { id: row.taskId, origin: row.origin } })}>Đưa về Việc lớn</button>}
+          <button className="ds-quiet" disabled={busy} aria-label={'Sửa ' + row.name} onClick={() => setEditor({ row, generation })}>Sửa</button>
           <button className="ds-quiet ds-delete" disabled={busy} aria-label={'Xoá ' + row.name} onClick={() => {
             if (window.confirm('Xoá riêng lượt “' + row.name + '” ngày ' + displayDay(row.date) + '?')) void save({ change: { taskId: row.taskId, origin: row.origin, deleted: true } })
           }}>Xoá</button></div>
@@ -112,6 +116,8 @@ export default function TasksPage() {
     setSelected(today)
     setEditor(undefined)
   }
+  const waiting = records?.unscheduledTasks.filter(task => !filter || task.groupId === filter) ?? []
+  const onceIds = new Set(records?.tasks.filter(task => task.rule.kind === 'once').map(task => task.id))
   const [first, last] = monthBounds(date)
   const rows = records ? occurrences(records, calendar ? first : date, calendar ? last : date, filter) : []
   const backlog = records && !calendar ? overdue(records, today, filter) : []
@@ -132,9 +138,35 @@ export default function TasksPage() {
       {records && !editor && <label className="task-filter">Nhóm<select className="ds-select" disabled={busy} value={filter} onChange={e => setFilter(e.target.value)}>
         <option value="">Tất cả nhóm</option>{records.groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}</select></label>}
     </div>
+    {records && <section className="ds-surface task-list">
+      <h2 className="ds-heading"><button className="waiting-toggle" aria-expanded={expanded} aria-controls="unscheduled-list"
+        onClick={() => setExpanded(!expanded)}>
+        Việc lớn <span className="waiting-count" aria-label={waiting.length + ' việc'}>{waiting.length}</span>
+        <span className="waiting-chevron" aria-hidden="true" />
+      </button></h2>
+      <div id="unscheduled-list" className="waiting-body" hidden={!expanded}>
+        {!editor && <button className="ds-primary waiting-add" disabled={busy} onClick={() => setEditor({ generation, unscheduled: true })}>Thêm việc lớn</button>}
+        {waiting.length === 0 ? <p className="task-empty">Chưa có việc lớn{filter ? ' trong nhóm này' : ''}.</p> :
+          <ul>{waiting.map(task => <li key={task.id} className="task-row">
+            <span className="task-check"><span><strong>{task.name}</strong><small>{records.groups.find(group => group.id === task.groupId)?.name}</small></span></span>
+            <button disabled={busy || !!editor} onClick={() => setEditor({ generation, schedule: task })}>Xếp lịch</button>
+          </li>)}</ul>}
+      </div>
+    </section>}
     {error && <div className="task-feedback"><span role="alert">{error}</span><button disabled={busy} onClick={() => { setEditor(undefined); setError(''); refresh() }}>Tải lại dữ liệu</button></div>}
     {records ? (
-      editor ? <TaskForm key={editor.row ? editor.row.taskId + editor.row.origin : 'new'} date={date} groups={records.groups}
+      editor?.schedule ? <form className="ds-surface task-form" onSubmit={event => {
+        event.preventDefault()
+        const start = new FormData(event.currentTarget).get('start') as string
+        void save({ schedule: { id: editor.schedule!.id, start } })
+      }}>
+        <h2 className="ds-heading">Xếp lịch · {editor.schedule.name}</h2>
+        <fieldset className="task-fields" disabled={busy}>
+          <label>Ngày<input autoFocus type="date" name="start" defaultValue={date} min="0001-01-01" max="9999-12-31" required /></label>
+          <div className="task-actions"><button type="button" onClick={() => setEditor(undefined)}>Huỷ</button>
+            <button className="ds-primary" type="submit">Lưu lịch</button></div>
+        </fieldset>
+      </form> : editor ? <TaskForm unscheduled={editor.unscheduled} key={editor.row ? editor.row.taskId + editor.row.origin : 'new'} date={date} groups={records.groups}
         groupId={filter} row={editor.row} busy={busy} save={save} cancel={() => setEditor(undefined)} /> : (
         <div className={calendar ? 'task-content task-content-month' : 'task-content'}>
           {calendar && <MonthCalendar date={date} today={today} counts={counts} busy={busy} select={setSelected} />}

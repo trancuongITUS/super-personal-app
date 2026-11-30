@@ -58,6 +58,52 @@
   border-block-end: 1px solid var(--color-divider);
 }
 
+.tasks .waiting-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  inline-size: 100%;
+  padding: var(--space-4) var(--task-inset);
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  text-align: start;
+}
+
+.task-list:has(.waiting-toggle) > h2 { border-radius: inherit; }
+.waiting-toggle:focus-visible { outline-offset: calc(-1 * var(--space-1)); }
+
+.waiting-count {
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--color-canvas);
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+  font-variant-numeric: tabular-nums;
+}
+
+.waiting-chevron {
+  inline-size: var(--space-2);
+  block-size: var(--space-2);
+  margin-inline-start: auto;
+  margin-inline-end: var(--space-1);
+  border: solid var(--color-text-muted);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.waiting-toggle[aria-expanded=true] .waiting-chevron { transform: rotate(225deg); }
+.waiting-body {
+  margin-inline: var(--task-inset);
+  border-block-start: 1px solid var(--color-divider);
+}
+.waiting-add {
+  display: block;
+  margin-block: var(--space-3);
+  margin-inline-start: auto;
+}
+.task-list .waiting-body ul { padding-inline: 0; }
+
 .task-day-head, .task-backlog-head {
   display: flex;
   align-items: center;
@@ -239,6 +285,8 @@
   border: 1px solid var(--color-divider);
   border-radius: var(--radius-control);
 }
+
+.row-actions { flex-wrap: wrap; justify-content: flex-end; }
 
 .task-actions {
   justify-content: flex-end;
