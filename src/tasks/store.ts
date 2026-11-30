@@ -1,5 +1,5 @@
 import { newTaskId, occurrences } from './schedule.ts'
-import type { Change, Group, Records, Task, UnscheduledTask } from './schedule'
+import type { Change, Group, Records, Subtask, Task, UnscheduledTask } from './schedule'
 
 const dataStores = ['groups', 'tasks', 'changes', 'unscheduledTasks'] as const
 const signal = new EventTarget()
@@ -41,7 +41,16 @@ export interface Placement {
   anchor?: TaskRef
   after?: boolean
 }
+export type ChecklistAction =
+  | { kind: 'add'; name: string }
+  | { kind: 'rename'; id: string; name: string }
+  | { kind: 'toggle'; id: string; done: boolean }
+  | { kind: 'delete'; id: string }
+
+export type ChecklistParent = TaskRef | { waiting: string }
+
 export type Mutation = (
+  | { checklist: { parent: ChecklistParent; action: ChecklistAction } }
   | { task: Task } | { change: Change } | { unscheduled: UnscheduledTask }
   | { place: Placement }
   | { schedule: { id: string; start: string } } | { unschedule: { id: string; origin: string } }
@@ -118,6 +127,18 @@ export function restoreRecords(records: Records, expectedRevision: number) {
 
 export class StaleFormError extends Error {}
 
+function editChecklist(items: Subtask[], action: ChecklistAction): Subtask[] {
+  const name = 'name' in action ? action.name.trim() : ''
+  if ('name' in action && !name) throw new StaleFormError('Hãy nhập tên việc con.')
+  if (action.kind === 'add') return [...items, { id: newTaskId(), name, done: false }]
+  if (!items.some(item => item.id === action.id)) throw new StaleFormError('Việc con đã bị xoá.')
+  if (action.kind === 'delete') return items.filter(item => item.id !== action.id)
+  if (action.kind === 'rename') {
+    return items.map(item => item.id === action.id ? { ...item, name } : item)
+  }
+  return items.map(item => item.id === action.id ? { ...item, done: action.done } : item)
+}
+
 async function applyMutation(tx: IDBTransaction, write: Mutation, meta: Metadata) {
   const groups = tx.objectStore('groups')
   const tasks = tx.objectStore('tasks')
@@ -129,7 +150,21 @@ async function applyMutation(tx: IDBTransaction, write: Mutation, meta: Metadata
   }
 
   if (write.group) groups.put(write.group)
-  if ('place' in write) {
+  if ('checklist' in write) {
+    const { parent, action } = write.checklist
+    if ('waiting' in parent) {
+      const task: UnscheduledTask | undefined = await result(waiting.get(parent.waiting))
+      if (!task) throw stale()
+      waiting.put({ ...task, subtasks: editChecklist(task.subtasks ?? [], action) })
+    } else {
+      const task: Task | undefined = await result(tasks.get(parent.taskId))
+      const change: Change | undefined = await result(changes.get([parent.taskId, parent.origin]))
+      if (!task || change?.deleted || task.rule.kind !== 'once' || task.start !== parent.origin) throw stale()
+      const subtasks = editChecklist(task.subtasks ?? [], action)
+      tasks.put({ ...task, subtasks })
+      if (change?.done && subtasks.some(item => !item.done)) changes.put({ ...change, done: false })
+    }
+  } else if ('place' in write) {
     const { source, date, anchor, after } = write.place
     const moving = 'waiting' in source ? { taskId: source.waiting, origin: date } : source
     if ('waiting' in source) await applyMutation(tx, { schedule: { id: source.waiting, start: date } }, meta)
@@ -169,7 +204,7 @@ async function applyMutation(tx: IDBTransaction, write: Mutation, meta: Metadata
     if (await result(waiting.getKey(waitingId)) || (!isOnce && await result(tasks.getKey(waitingId)))) throw stale()
     const groupId = change?.groupId ?? task.groupId
     await checkGroup(groupId)
-    waiting.add({ id: waitingId, name: change?.name ?? task.name, groupId })
+    waiting.add({ id: waitingId, name: change?.name ?? task.name, groupId, subtasks: isOnce ? task.subtasks ?? [] : [] })
     if (isOnce) {
       changes.delete(IDBKeyRange.bound([id], [id, []]))
       tasks.delete(id)
@@ -182,6 +217,13 @@ async function applyMutation(tx: IDBTransaction, write: Mutation, meta: Metadata
     const existing: Change | undefined = await result(changes.get([change.taskId, change.origin]))
     if (!task || (task.rule.kind === 'once' && task.start !== change.origin) || existing?.deleted) throw stale()
     await checkGroup(change.groupId ?? existing?.groupId ?? task.groupId)
+    if (change.done && task.rule.kind === 'once') {
+      const remaining = task.subtasks?.filter(item => !item.done).length ?? 0
+      if (remaining) throw new StaleFormError('Còn ' + remaining + ' việc con chưa xong.')
+    }
+    if (change.deleted && task.rule.kind === 'once' && task.subtasks?.length) {
+      tasks.put({ ...task, subtasks: [] })
+    }
     const merged = { ...existing, ...change }
     if (change.date && change.date !== (existing?.date ?? change.origin)) delete merged.position
     changes.put(merged)
@@ -190,6 +232,9 @@ async function applyMutation(tx: IDBTransaction, write: Mutation, meta: Metadata
     const task = scheduled ? write.task : write.unscheduled
     if (await result((scheduled ? waiting : tasks).getKey(task.id))) throw stale()
     await checkGroup(task.groupId)
+    if (scheduled && write.task.rule.kind !== 'once' && task.subtasks?.length) {
+      throw new StaleFormError('Công việc lặp không thể có việc con.')
+    }
     const destination = scheduled ? tasks : waiting
     destination.add(task)
   }

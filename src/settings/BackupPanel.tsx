@@ -21,7 +21,7 @@ function download(file: File) {
 export default function BackupPanel({ appVersion }: { appVersion: string }) {
   const [snapshot, setSnapshot] = useState<BackupStatus>()
   const [prepared, prepare] = useState<Prepared>()
-  const [preview, setPreview] = useState<{ backup: Backup; revision: number }>()
+  const [preview, setPreview] = useState<{ backup: Backup; revision: number; subtaskCount: number }>()
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const lock = useRef(false)
@@ -75,7 +75,9 @@ export default function BackupPanel({ appVersion }: { appVersion: string }) {
     setPreview(undefined)
     const backup = parseBackup(await file.text())
     const { revision } = await readBackupStatus()
-    setPreview({ backup, revision })
+    const { tasks, unscheduledTasks } = backup.records
+    const subtaskCount = [...tasks, ...unscheduledTasks].reduce((total, task) => total + (task.subtasks?.length ?? 0), 0)
+    setPreview({ backup, revision, subtaskCount })
   }
   async function confirmRestore() {
     if (!preview) return
@@ -105,7 +107,7 @@ export default function BackupPanel({ appVersion }: { appVersion: string }) {
     </div>
     {preview && <div className="restore-preview">
       <h3>Xem trước bản sao</h3>
-      <p>Tạo lúc {localTime(preview.backup.exportedAt)}<br/>{preview.backup.records.groups.length} nhóm · {preview.backup.records.tasks.length} việc đã xếp lịch · {preview.backup.records.unscheduledTasks.length} việc chưa xếp lịch</p>
+      <p>Tạo lúc {localTime(preview.backup.exportedAt)}<br/>{preview.backup.records.groups.length} nhóm · {preview.backup.records.tasks.length} việc đã xếp lịch · {preview.backup.records.unscheduledTasks.length} việc chưa xếp lịch · {preview.subtaskCount} việc con</p>
       <p>Dữ liệu công việc trên thiết bị sẽ được thay thế.{!preview.backup.records.tasks.length && !preview.backup.records.unscheduledTasks.length && ' Danh sách công việc sẽ trống.'}</p>
       <div className="settings-actions"><button disabled={busy} onClick={() => { setPreview(undefined); setMessage('Đã hủy khôi phục.') }}>Hủy</button>
         <button className="replace-button" disabled={busy} onClick={() => run(confirmRestore)}>Thay thế dữ liệu hiện tại</button></div>

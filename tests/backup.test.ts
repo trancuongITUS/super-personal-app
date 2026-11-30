@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { createBackup, parseBackup } from '../src/settings/backup.ts'
 import { occurrences, overdue, type Records } from '../src/tasks/schedule.ts'
 
@@ -31,7 +32,7 @@ test('empty backups and older app versions are supported', () => {
 })
 
 test('malformed, incomplete, foreign or unsupported backup rejected', () => {
-  for (const patch of [{ appId: 'other' }, { schemaVersion: 3 }, { exportedAt: '2023-02-29T10:00:00Z' }, { records: { tasks: [], groups: [] } }, { records: null }]) {
+  for (const patch of [{ appId: 'other' }, { schemaVersion: 4 }, { exportedAt: '2023-02-29T10:00:00Z' }, { records: { tasks: [], groups: [] } }, { records: null }]) {
     assert.throws(() => parseBackup(JSON.stringify({ ...snapshot, ...patch })))
   }
   assert.throws(() => parseBackup('{'))
@@ -48,21 +49,43 @@ test('duplicate keys, invalid rules, invalid dates and broken references rejecte
     ...[{ kind: 'last', weekday: 7 }, { kind: 'monthly', day: 0 }, { kind: 'weekly', weekdays: [1, 1] }, { kind: 'weekly', weekdays: [] }, { kind: 'unknown' }].map(rule => ({ tasks: [{ ...task, rule }] })),
   ]
   for (const patch of patches) {
-    assert.throws(() => parseBackup(JSON.stringify({ ...snapshot, records: { ...records, ...patch } })))
+    assert.throws(() => parseBackup(JSON.stringify({ ...snapshot, records: { ...snapshot.records, ...patch } })))
   }
 })
 
-test('v1 restores occurrence changes and clears unscheduled work', () => {
-  const { groups, tasks, changes } = records
-  const legacy = { ...snapshot, schemaVersion: 1, records: { groups, tasks, changes } }
-  assert.deepEqual(parseBackup(JSON.stringify(legacy)).records, { groups, tasks, changes, unscheduledTasks: [] })
+const once = { id: 'once', name: 'Đi mua', groupId: 'b', start: '2026-11-20', rule: { kind: 'once' } } as const
+const completed = { taskId: once.id, origin: once.start, done: true }
+
+for (const schemaVersion of [1, 2]) {
+  test(`v${schemaVersion} migrates existing parents without losing changes`, () => {
+    const { groups, tasks, changes, unscheduledTasks } = records
+    const legacyRecords = { groups, tasks: [...tasks, once], changes: [...changes, completed] }
+    const legacy = {
+      appId: 'super-personal-app', appVersion: '1.2.0', exportedAt: '2026-11-27T10:14:15Z',
+      schemaVersion, records: schemaVersion === 1 ? legacyRecords : { ...legacyRecords, unscheduledTasks },
+    }
+    const migrated = parseBackup(JSON.stringify(legacy)).records
+    assert.deepEqual(migrated, {
+      ...legacyRecords, tasks: [...tasks, { ...once, subtasks: [] }],
+      unscheduledTasks: schemaVersion === 1 ? [] : unscheduledTasks.map(row => ({ ...row, subtasks: [] })),
+    })
+    const exported = createBackup(migrated, '1.5.0')
+    assert.equal(exported.schemaVersion, 3)
+    assert.deepEqual(parseBackup(JSON.stringify(exported)).records, migrated)
+  })
+}
+
+test('repository v1 reset backup restores an empty workspace', () => {
+  const text = readFileSync(new URL('../reset-cong-viec.json', import.meta.url), 'utf8')
+  assert.deepEqual(parseBackup(text).records, { groups: [], tasks: [], changes: [], unscheduledTasks: [] })
 })
 
 test('v2 can contain only unscheduled work', () => {
   const waiting = { ...records, tasks: [], changes: [] }
-  const backup = createBackup(waiting, '1.2.0')
-  assert.equal(backup.schemaVersion, 2)
-  assert.deepEqual(parseBackup(JSON.stringify(backup)).records, waiting)
+  const backup = { ...snapshot, schemaVersion: 2, records: waiting }
+  assert.deepEqual(parseBackup(JSON.stringify(backup)).records, {
+    ...waiting, unscheduledTasks: waiting.unscheduledTasks.map(row => ({ ...row, subtasks: [] })),
+  })
 })
 
 test('v2 rejects invalid waiting lists and changes pointing to unscheduled work', () => {
@@ -72,5 +95,53 @@ test('v2 rejects invalid waiting lists and changes pointing to unscheduled work'
     { unscheduledTasks: [{ ...row, id: records.tasks[0].id }] },
     { unscheduledTasks: [{ ...row, groupId: 'unknown' }] },
     { changes: [{ ...records.changes[0], taskId: row.id }] },
-  ]) assert.throws(() => parseBackup(JSON.stringify({ ...snapshot, records: { ...records, ...patch } })))
+  ]) assert.throws(() => parseBackup(JSON.stringify({ ...snapshot, schemaVersion: 2, records: { ...records, ...patch } })))
+})
+
+const subtasks = [{ id: 'z', name: 'Bước đầu', done: true }, { id: 'a', name: 'Bước tiếp', done: true }]
+const openTask = { ...once, id: 'open', subtasks }
+const doneTask = { ...once, subtasks }
+const waitingTask = { id: 'waiting', name: 'Việc lớn', groupId: 'a', subtasks: [subtasks[0], { ...subtasks[1], done: false }] }
+const moved = { taskId: openTask.id, origin: once.start, date: '2026-11-21', position: 2 }
+const withChildren: Records = {
+  groups: records.groups, tasks: [openTask, doneTask], unscheduledTasks: [waitingTask], changes: [moved, completed],
+}
+
+test('v3 retains ordered checklists and manual completion across moves and restore', () => {
+  const exported = createBackup(withChildren, '1.5.0')
+  assert.equal(exported.schemaVersion, 3)
+  const restored = parseBackup(JSON.stringify(exported)).records
+  assert.deepEqual(restored, withChildren)
+  const before = overdue(withChildren, '2026-11-27')
+  assert.deepEqual(before.map(({ taskId, date, done }) => ({ taskId, date, done })), [{ taskId: 'open', date: moved.date, done: false }])
+  assert.deepEqual(overdue(restored, '2026-11-27'), before)
+})
+
+test('v3 exports empty arrays on supported legacy records and omits them on recurring tasks', () => {
+  const exported = createBackup({ ...records, tasks: [once, records.tasks[0]] }, '1.5.0')
+  assert.deepEqual(exported.records.tasks[0].subtasks, [])
+  assert.equal('subtasks' in exported.records.tasks[1], false)
+  assert.deepEqual(exported.records.unscheduledTasks[0].subtasks, [])
+})
+
+test('v3 rejects invalid checklists on both parent types', () => {
+  for (const children of [
+    undefined, null, {}, [null], [{ ...subtasks[0], id: ' ' }], [{ ...subtasks[0], name: ' ' }],
+    [{ id: 's', name: 'Bước' }], [{ ...subtasks[0], done: 1 }], [subtasks[1], subtasks[1]],
+  ]) {
+    for (const patch of [
+      { tasks: [{ ...openTask, subtasks: children }] },
+      { unscheduledTasks: [{ ...waitingTask, subtasks: children }] },
+    ]) assert.throws(() => parseBackup(JSON.stringify({ ...snapshot, records: { ...withChildren, changes: [], ...patch } })))
+  }
+})
+
+test('v3 rejects recurring checklists and completed parents with unfinished children', () => {
+  for (const children of [subtasks, null, 'abc']) {
+    const tasks = [{ ...records.tasks[0], subtasks: children }]
+    assert.throws(() => parseBackup(JSON.stringify({ ...snapshot, records: { ...snapshot.records, tasks } })), /lặp/)
+  }
+  const changes = [{ ...moved, done: true }]
+  const tasks = [{ ...openTask, subtasks: waitingTask.subtasks }]
+  assert.throws(() => parseBackup(JSON.stringify({ ...snapshot, records: { ...withChildren, changes, tasks } })), /chưa xong/)
 })

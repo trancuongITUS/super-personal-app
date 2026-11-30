@@ -1,17 +1,19 @@
-import { occurrences, type Change, type Records, type Rule, type Task } from '../tasks/schedule.ts'
+import { occurrences, type Change, type Records, type Rule, type Subtask, type Task } from '../tasks/schedule.ts'
 
 const appId = 'super-personal-app'
 export interface Backup {
   appId: typeof appId
-  schemaVersion: 1 | 2
+  schemaVersion: 1 | 2 | 3
   appVersion: string
   exportedAt: string
   records: Records
 }
 
 export function createBackup(records: Records, appVersion: string, now = new Date()): Backup {
-  const unscheduledTasks = records.unscheduledTasks.map(({ id, name, groupId }) => ({ id, name, groupId }))
-  return { appId, schemaVersion: 2, exportedAt: now.toISOString(), appVersion, records: { ...records, unscheduledTasks } }
+  const tasks = records.tasks.map(({ subtasks = [], ...task }) =>
+    task.rule.kind === 'once' ? { ...task, subtasks } : task)
+  const unscheduledTasks = records.unscheduledTasks.map(({ id, name, groupId, subtasks = [] }) => ({ id, name, groupId, subtasks }))
+  return { appId, schemaVersion: 3, exportedAt: now.toISOString(), appVersion, records: { ...records, tasks, unscheduledTasks } }
 }
 
 function requireValid(condition: unknown, message: string): asserts condition {
@@ -55,7 +57,21 @@ function parseRule(value: unknown): Rule {
   }
 }
 
-function parseRecords(value: unknown, version: 1 | 2): Records {
+function parseSubtasks(value: unknown, version: Backup['schemaVersion']): Subtask[] {
+  if (version < 3) return []
+  requireValid(Array.isArray(value), 'Bản sao cần có danh sách việc con.')
+  const ids = new Set<string>()
+  return value.map(entry => {
+    const row = object(entry)
+    const id = string(row.id)
+    requireValid(!ids.has(id), 'Mã việc con bị trùng trong cùng công việc.')
+    ids.add(id)
+    requireValid(typeof row.done === 'boolean', 'Trạng thái việc con không hợp lệ.')
+    return { id, name: string(row.name), done: row.done }
+  })
+}
+
+function parseRecords(value: unknown, version: Backup['schemaVersion']): Records {
   const raw = object(value)
   requireValid(Array.isArray(raw.groups) && Array.isArray(raw.tasks) && Array.isArray(raw.changes), 'Bản sao cần có đủ danh sách nhóm, công việc và thay đổi từng lượt.')
   const groups = raw.groups.map(entry => {
@@ -71,7 +87,12 @@ function parseRecords(value: unknown, version: 1 | 2): Records {
   }
   const tasks: Task[] = raw.tasks.map(entry => {
     const t = object(entry)
-    return { id: string(t.id), name: string(t.name), groupId: groupId(t.groupId), start: day(t.start), rule: parseRule(t.rule) }
+    const task: Task = { id: string(t.id), name: string(t.name), groupId: groupId(t.groupId), start: day(t.start), rule: parseRule(t.rule) }
+    if (task.rule.kind === 'once') task.subtasks = parseSubtasks(t.subtasks, version)
+    else if (version === 3 && 'subtasks' in t) {
+      requireValid(Array.isArray(t.subtasks) && !t.subtasks.length, 'Công việc lặp không thể có việc con.')
+    }
+    return task
   })
   const byId = new Map(tasks.map(t => [t.id, t]))
   requireValid(byId.size === tasks.length, 'Mã công việc bị trùng.')
@@ -83,7 +104,7 @@ function parseRecords(value: unknown, version: 1 | 2): Records {
     const id = string(row.id)
     requireValid(!taskIds.has(id), 'Mã công việc bị trùng.')
     taskIds.add(id)
-    return { id, name: string(row.name), groupId: groupId(row.groupId) }
+    return { id, name: string(row.name), groupId: groupId(row.groupId), subtasks: parseSubtasks(row.subtasks, version) }
   })
   const keys = new Set<string>()
   const changes = raw.changes.map(entry => {
@@ -110,6 +131,7 @@ function parseRecords(value: unknown, version: 1 | 2): Records {
         change[field] = c[field]
       }
     }
+    requireValid(!change.done || !task.subtasks?.some(item => !item.done), 'Công việc đã hoàn thành còn việc con chưa xong.')
     return change
   })
   return { groups, tasks, changes, unscheduledTasks }
@@ -120,7 +142,7 @@ export function parseBackup(text: string): Backup {
   try { json = JSON.parse(text) } catch { throw new Error('Tệp JSON không đọc được.') }
   const raw = object(json)
   requireValid(raw.appId === appId, 'Tệp không thuộc ứng dụng này.')
-  requireValid(raw.schemaVersion === 1 || raw.schemaVersion === 2, 'Phiên bản định dạng bản sao chưa được hỗ trợ.')
+  requireValid(raw.schemaVersion === 1 || raw.schemaVersion === 2 || raw.schemaVersion === 3, 'Phiên bản định dạng bản sao chưa được hỗ trợ.')
   const exportedAt = raw.exportedAt
   requireValid(typeof exportedAt === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/.test(exportedAt), 'Thời điểm xuất không hợp lệ.')
   const timestamp = new Date(exportedAt)

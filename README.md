@@ -4,9 +4,11 @@
 
 Trong **Công việc**, mở thẻ **Việc lớn** để ghi tên và nhóm khi chưa chọn ngày. Kéo tay nắm cạnh tên việc rồi thả vào danh sách **Hôm nay**, danh sách của ngày đang chọn hoặc trực tiếp lên một ngày trong **Lịch tháng**. Kéo tay nắm trong danh sách ngày để đổi thứ tự, hoặc thả việc chưa hoàn thành lên thẻ **Việc lớn** để bỏ lịch. Với việc lặp, chỉ lượt được kéo sẽ chuyển về Việc lớn. Bấm ô đánh dấu để hoàn thành việc. Bộ lọc nhóm áp dụng cho cả lịch và thẻ.
 
+Bấm tên công việc để mở **Chi tiết công việc**. Với việc một lần và Việc lớn, nhập tên việc con rồi nhấn Enter để thêm vào checklist. Khi mọi mục đã xong, bạn cần tick ô của việc cha để xác nhận hoàn thành. Thêm mục mới hoặc bỏ tick một mục sẽ mở lại cha. Việc quá hạn vẫn hiện trong **Còn từ hôm trước** cho đến khi cha được tick. Dùng menu **⋮** ở dòng đã xếp lịch để sửa hoặc xoá riêng lượt đó.
+
 Mở **Gym → Giáo án tuần** để soạn buổi tập, đặt rep mục tiêu cho từng set và gán buổi cho từng ngày. Trong **Hôm nay**, nhập kg và rep bên cạnh kết quả lần gần nhất tập cùng buổi. Nhật ký tự lưu trên thiết bị bằng IndexedDB riêng. Tệp sao lưu Công việc chỉ chứa dữ liệu Công việc.
 
-Mở **Cài đặt** từ Welcome hoặc Công việc để chọn giao diện, xem phiên bản và xuất công việc ra tệp JSON. Bản sao JSON v2 gồm cả việc đã xếp lịch và việc chưa xếp lịch. Khi nhập tệp, kiểm tra số lượng từng loại ở bước xem trước. Khôi phục bản v1 sẽ đưa thẻ Việc lớn về rỗng. Xác nhận sẽ thay thế toàn bộ công việc trên thiết bị. Giao diện và mốc xuất gần nhất được lưu riêng trên mỗi thiết bị.
+Mở **Cài đặt** từ Welcome hoặc Công việc để chọn giao diện, xem phiên bản và xuất công việc ra tệp JSON. Bản sao JSON v3 lưu cả việc đã xếp lịch, Việc lớn, thứ tự và dấu tick của từng việc con. Ứng dụng đọc được cả bản v1 và v2 với checklist ban đầu rỗng. Khi nhập tệp, kiểm tra số lượng từng loại ở bước xem trước. Khôi phục bản v1 sẽ đưa thẻ Việc lớn về rỗng. Xác nhận sẽ thay thế toàn bộ công việc trên thiết bị. Giao diện và mốc xuất gần nhất được lưu riêng trên mỗi thiết bị.
 
 [Design system](design-system/MASTER.md) quy định màu sắc, kiểu chữ, bố cục và component dùng chung. Chọn **Design system** trên màn hình Welcome để mở trang xem token.
 
