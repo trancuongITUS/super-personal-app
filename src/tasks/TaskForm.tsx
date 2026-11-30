@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { civil, workdayRule, type Group, type Occurrence, type Rule } from './schedule'
+import { civil, newTaskId, workdayRule, type Group, type Occurrence, type Rule } from './schedule'
 import type { Mutation } from './store'
 
 const weekdays = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy']
@@ -39,7 +39,7 @@ export default function TaskForm({ date, groups, groupId, row, unscheduled, busy
         ...(day !== row.date && { date: day }),
       } })
     } else {
-      const id = Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8, '0')).join('')
+      const id = newTaskId()
       const task = { id, name: name.trim(), groupId: selected }
       if (unscheduled) return save({ group: added, unscheduled: task })
       let rule: Rule

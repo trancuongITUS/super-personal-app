@@ -2,7 +2,7 @@
 
 Ứng dụng cá nhân dựng bằng React, TypeScript và Vite. Từ Welcome, chọn **Công việc** để mở Hôm nay. Lịch tháng cho phép chọn ngày, thêm việc và chỉnh riêng từng lượt. Nhóm, lịch lặp và các lượt đã gạch được lưu bằng IndexedDB trong trình duyệt trên thiết bị đang dùng.
 
-Trong **Công việc**, mở thẻ **Việc lớn** để ghi tên và nhóm khi chưa chọn ngày. Dùng **Xếp lịch** để chọn ngày làm, hoặc **Đưa về Việc lớn** trên một việc làm một lần để bỏ ngày. Bộ lọc nhóm áp dụng cho cả lịch và thẻ.
+Trong **Công việc**, mở thẻ **Việc lớn** để ghi tên và nhóm khi chưa chọn ngày. Kéo tay nắm cạnh tên việc rồi thả vào danh sách **Hôm nay**, danh sách của ngày đang chọn hoặc trực tiếp lên một ngày trong **Lịch tháng**. Kéo tay nắm trong danh sách ngày để đổi thứ tự, hoặc thả việc chưa hoàn thành lên thẻ **Việc lớn** để bỏ lịch. Với việc lặp, chỉ lượt được kéo sẽ chuyển về Việc lớn. Bấm ô đánh dấu để hoàn thành việc. Bộ lọc nhóm áp dụng cho cả lịch và thẻ.
 
 Mở **Gym → Giáo án tuần** để soạn buổi tập, đặt rep mục tiêu cho từng set và gán buổi cho từng ngày. Trong **Hôm nay**, nhập kg và rep bên cạnh kết quả lần gần nhất tập cùng buổi. Nhật ký tự lưu trên thiết bị bằng IndexedDB riêng. Tệp sao lưu Công việc chỉ chứa dữ liệu Công việc.
 

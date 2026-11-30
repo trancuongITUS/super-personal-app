@@ -44,3 +44,11 @@ test('overdue includes moved-in work before start and excludes completed occurre
 test('one-time preparation stays on its chosen Friday', () => {
   assert.deepEqual(occurrences(fixture('2026-07-24', { kind: 'once' }), '2026-07-01', '2026-07-31').map(o => o.date), ['2026-07-24'])
 })
+
+test('manual order applies to individual occurrences on one day', () => {
+  const date = '2026-11-30'
+  const data = fixture(date, { kind: 'daily' })
+  data.tasks.push({ ...data.tasks[0], id: 'b', name: 'Walk' })
+  data.changes.push({ taskId: 'b', origin: date, position: 0, done: true })
+  assert.deepEqual(occurrences(data, date, '2026-12-01').map(row => row.taskId), ['b', 'a', 'a', 'b'])
+})

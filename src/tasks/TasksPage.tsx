@@ -1,9 +1,11 @@
+import { useDroppable } from '@dnd-kit/core'
 import PageHeader from '../PageHeader'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { displayDay, localDay, monthBounds, occurrences, overdue, type Occurrence, type Records, type UnscheduledTask } from './schedule'
+import { displayDay, localDay, monthBounds, occurrences, overdue, type Occurrence, type Records } from './schedule'
 import { loadRecords, StaleFormError, subscribeStore, type Mutation } from './store'
 import TaskForm from './TaskForm'
 import MonthCalendar from './MonthCalendar'
+import { TaskDrag, Grip, InsertionPoint, WaitingList } from './TaskDrag'
 import './tasks.css'
 
 export default function TasksPage() {
@@ -14,7 +16,7 @@ export default function TasksPage() {
   const [data, setData] = useState<{ records: Records; generation: number }>()
   const records = data?.records
   const generation = data?.generation ?? 0
-  const [editor, setEditor] = useState<{ row?: Occurrence; unscheduled?: boolean; schedule?: UnscheduledTask; generation: number }>()
+  const [editor, setEditor] = useState<{ row?: Occurrence; unscheduled?: boolean; generation: number }>()
   const [expanded, setExpanded] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -77,7 +79,7 @@ export default function TasksPage() {
   }
   function list(rows: Occurrence[], old = false) {
     const done = rows.filter(row => row.done).length
-    return <section className="ds-surface task-list">
+    return <DayList date={date} old={old}>
       {old ? <header className="task-list-head task-backlog-head">
         <h2 className="ds-heading">Còn từ hôm trước</h2>
         <span className="task-count">{rows.length} việc</span>
@@ -98,18 +100,22 @@ export default function TasksPage() {
         {filter && <button className="ds-quiet" disabled={busy} onClick={() => setFilter('')}>Xem tất cả nhóm</button>}
       </div> :
         <ul>{rows.map(row => <li className="task-row" key={row.taskId + '/' + row.origin}>
-          <label className="task-check"><input type="checkbox" checked={row.done} disabled={busy} aria-label={row.name + ', ' + displayDay(row.origin)}
-            onChange={e => save({ change: { taskId: row.taskId, origin: row.origin, done: e.target.checked } })} />
+          <Grip source={{ taskId: row.taskId, origin: row.origin }} name={row.name} date={row.date} done={row.done} disabled={busy} />
+          {!old && <>
+            <InsertionPoint name={row.name} date={date} anchor={{ taskId: row.taskId, origin: row.origin }} />
+            <InsertionPoint name={row.name} date={date} anchor={{ taskId: row.taskId, origin: row.origin }} after />
+          </>}
+          <div className="task-check"><label className="task-checkbox-target"><input type="checkbox" checked={row.done} disabled={busy} aria-label={row.name + ', ' + displayDay(row.origin)}
+            onChange={e => save({ change: { taskId: row.taskId, origin: row.origin, done: e.target.checked } })} /></label>
             <span><strong className={row.done ? 'finished' : ''}>{row.name}</strong>
-            <small>{records?.groups.find(g => g.id === row.groupId)?.name}{(old || row.date !== row.origin) && ' · Ngày gốc ' + displayDay(row.origin, { dateStyle: 'short' })}</small></span></label>
-          <div className="row-actions">{onceIds.has(row.taskId) && <button className="ds-quiet" disabled={busy}
-            onClick={() => save({ unschedule: { id: row.taskId, origin: row.origin } })}>Đưa về Việc lớn</button>}
+            <small>{records?.groups.find(g => g.id === row.groupId)?.name}{(old || row.date !== row.origin) && ' · Ngày gốc ' + displayDay(row.origin, { dateStyle: 'short' })}</small></span></div>
+          <div className="row-actions">
           <button className="ds-quiet" disabled={busy} aria-label={'Sửa ' + row.name} onClick={() => setEditor({ row, generation })}>Sửa</button>
           <button className="ds-quiet ds-delete" disabled={busy} aria-label={'Xoá ' + row.name} onClick={() => {
             if (window.confirm('Xoá riêng lượt “' + row.name + '” ngày ' + displayDay(row.date) + '?')) void save({ change: { taskId: row.taskId, origin: row.origin, deleted: true } })
           }}>Xoá</button></div>
         </li>)}</ul>}
-    </section>
+    </DayList>
   }
   function changeView(month: boolean) {
     setCalendar(month)
@@ -117,13 +123,15 @@ export default function TasksPage() {
     setEditor(undefined)
   }
   const waiting = records?.unscheduledTasks.filter(task => !filter || task.groupId === filter) ?? []
-  const onceIds = new Set(records?.tasks.filter(task => task.rule.kind === 'once').map(task => task.id))
   const [first, last] = monthBounds(date)
   const rows = records ? occurrences(records, calendar ? first : date, calendar ? last : date, filter) : []
   const backlog = records && !calendar ? overdue(records, today, filter) : []
   const counts = new Map<string, number>()
   for (const row of rows) counts.set(row.date, (counts.get(row.date) ?? 0) + 1)
-  return <main className="ds-page tasks ds-controls">
+  return <TaskDrag key={generation} unschedule={({ taskId, origin }) => void save({ unschedule: { id: taskId, origin } })} place={place => {
+    if (calendar) setSelected(place.date)
+    void save({ place })
+  }}><main className="ds-page tasks ds-controls">
     <PageHeader title="Công việc"
       navigation={<a className="ds-link" href="?view=settings&from=tasks">Cài đặt</a>}
       action={records && !editor && <button className="ds-primary task-add" disabled={busy} onClick={() => setEditor({ generation })}>
@@ -138,7 +146,7 @@ export default function TasksPage() {
       {records && !editor && <label className="task-filter">Nhóm<select className="ds-select" disabled={busy} value={filter} onChange={e => setFilter(e.target.value)}>
         <option value="">Tất cả nhóm</option>{records.groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}</select></label>}
     </div>
-    {records && <section className="ds-surface task-list">
+    {records && <WaitingList>
       <h2 className="ds-heading"><button className="waiting-toggle" aria-expanded={expanded} aria-controls="unscheduled-list"
         onClick={() => setExpanded(!expanded)}>
         Việc lớn <span className="waiting-count" aria-label={waiting.length + ' việc'}>{waiting.length}</span>
@@ -148,25 +156,14 @@ export default function TasksPage() {
         {!editor && <button className="ds-primary waiting-add" disabled={busy} onClick={() => setEditor({ generation, unscheduled: true })}>Thêm việc lớn</button>}
         {waiting.length === 0 ? <p className="task-empty">Chưa có việc lớn{filter ? ' trong nhóm này' : ''}.</p> :
           <ul>{waiting.map(task => <li key={task.id} className="task-row">
+            <Grip source={{ waiting: task.id }} name={task.name} disabled={busy || !!editor} />
             <span className="task-check"><span><strong>{task.name}</strong><small>{records.groups.find(group => group.id === task.groupId)?.name}</small></span></span>
-            <button disabled={busy || !!editor} onClick={() => setEditor({ generation, schedule: task })}>Xếp lịch</button>
           </li>)}</ul>}
       </div>
-    </section>}
+    </WaitingList>}
     {error && <div className="task-feedback"><span role="alert">{error}</span><button disabled={busy} onClick={() => { setEditor(undefined); setError(''); refresh() }}>Tải lại dữ liệu</button></div>}
     {records ? (
-      editor?.schedule ? <form className="ds-surface task-form" onSubmit={event => {
-        event.preventDefault()
-        const start = new FormData(event.currentTarget).get('start') as string
-        void save({ schedule: { id: editor.schedule!.id, start } })
-      }}>
-        <h2 className="ds-heading">Xếp lịch · {editor.schedule.name}</h2>
-        <fieldset className="task-fields" disabled={busy}>
-          <label>Ngày<input autoFocus type="date" name="start" defaultValue={date} min="0001-01-01" max="9999-12-31" required /></label>
-          <div className="task-actions"><button type="button" onClick={() => setEditor(undefined)}>Huỷ</button>
-            <button className="ds-primary" type="submit">Lưu lịch</button></div>
-        </fieldset>
-      </form> : editor ? <TaskForm unscheduled={editor.unscheduled} key={editor.row ? editor.row.taskId + editor.row.origin : 'new'} date={date} groups={records.groups}
+      editor ? <TaskForm unscheduled={editor.unscheduled} key={editor.row ? editor.row.taskId + editor.row.origin : 'new'} date={date} groups={records.groups}
         groupId={filter} row={editor.row} busy={busy} save={save} cancel={() => setEditor(undefined)} /> : (
         <div className={calendar ? 'task-content task-content-month' : 'task-content'}>
           {calendar && <MonthCalendar date={date} today={today} counts={counts} busy={busy} select={setSelected} />}
@@ -175,5 +172,10 @@ export default function TasksPage() {
         </div>
       )
     ) : !error && <p className="ds-surface ds-muted task-loading" role="status">Đang tải công việc…</p>}
-  </main>
+  </main></TaskDrag>
+}
+
+function DayList({ date, old, children }: { date: string; old: boolean; children: React.ReactNode }) {
+  const { setNodeRef, isOver } = useDroppable({ id: (old ? 'backlog-' : 'day-') + date, data: { date }, disabled: old })
+  return <section ref={old ? undefined : setNodeRef} className="ds-surface task-list" data-over={isOver}>{children}</section>
 }

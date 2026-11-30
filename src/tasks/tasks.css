@@ -365,9 +365,6 @@
 
 @media (max-width: 22rem) {
   .calendar { margin-inline: calc(-1 * var(--space-4)); padding-inline: 0; }
-  .task-row { flex-wrap: wrap; }
-  .task-check { flex-basis: 100%; }
-  .row-actions { margin-inline-start: auto; }
 }
 
 @media (min-width: 36rem) {
@@ -378,4 +375,46 @@
 
 @media (min-width: 52rem) {
   .task-content-month { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+}
+
+.task-row { position: relative; }
+.task-check { cursor: default; }
+.task-check input { cursor: pointer; }
+.tasks .task-grip {
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-inline-size: var(--target-min);
+  padding: 0;
+  cursor: grab;
+  touch-action: none;
+}
+.tasks .task-grip[data-dragging=true] { cursor: grabbing; color: var(--color-accent); }
+.task-insertion { position: absolute; inset-inline: 0; block-size: 50%; pointer-events: none; }
+.task-insertion.before { inset-block-start: 0; }
+.task-insertion.after { inset-block-end: 0; }
+.task-insertion.before[data-over=true] { border-block-start: solid var(--color-accent); }
+.task-insertion.after[data-over=true] { border-block-end: solid var(--color-accent); }
+.tasks [data-over=true]:is(section, button) { outline: solid var(--color-accent); outline-offset: -2px; }
+.task-ghost {
+  inline-size: max-content;
+  max-inline-size: min(75vw, 28rem);
+  overflow-wrap: anywhere;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  box-shadow: var(--shadow-surface);
+}
+.task-checkbox-target {
+  display: grid;
+  place-items: center;
+  flex: 0 0 var(--target-min);
+  min-block-size: var(--target-min);
+  cursor: pointer;
+}
+
+@media (max-width: 32rem) {
+  .task-row { flex-wrap: wrap; }
+  .task-row .row-actions { flex-basis: 100%; justify-content: flex-end; }
 }

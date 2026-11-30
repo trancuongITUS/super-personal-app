@@ -16,11 +16,16 @@ export interface Occurrence {
   date: Day
   name: string
   groupId: string
+  position?: number
   done: boolean
 }
 export type Change = Pick<Occurrence, 'taskId' | 'origin'> &
-  Partial<Pick<Occurrence, 'date' | 'name' | 'groupId' | 'done'>> & { deleted?: boolean }
+  Partial<Pick<Occurrence, 'date' | 'name' | 'groupId' | 'done' | 'position'>> & { deleted?: boolean }
 export interface Records { groups: Group[]; tasks: Task[]; unscheduledTasks: UnscheduledTask[]; changes: Change[] }
+
+export function newTaskId() {
+  return Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8, '0')).join('')
+}
 
 export function localDay(now = new Date()): Day {
   return [String(now.getFullYear()).padStart(4, '0'), ...[now.getMonth() + 1, now.getDate()].map(n => String(n).padStart(2, '0'))].join('-')
@@ -55,7 +60,7 @@ export function occurrences(data: Records, from: Day, to: Day, groupId = '', ope
     const date = change?.date ?? origin
     const group = change?.groupId ?? task.groupId
     if (date < from || date > to || change?.deleted || (openOnly && change?.done) || (groupId && groupId !== group)) return
-    result.push({ taskId: task.id, origin, date, name: change?.name ?? task.name, groupId: group, done: change?.done ?? false })
+    result.push({ taskId: task.id, origin, date, name: change?.name ?? task.name, groupId: group, position: change?.position, done: change?.done ?? false })
   }
   for (const change of data.changes) {
     changed.add(change.taskId + '/' + change.origin)
@@ -71,7 +76,7 @@ export function occurrences(data: Records, from: Day, to: Day, groupId = '', ope
       if (date === last) break
     }
   }
-  return result.sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name, 'vi') || a.origin.localeCompare(b.origin))
+  return result.sort((a, b) => a.date.localeCompare(b.date) || (a.position ?? Infinity) - (b.position ?? Infinity) || a.name.localeCompare(b.name, 'vi') || a.origin.localeCompare(b.origin))
 }
 
 export function overdue(data: Records, today: Day, groupId = '') {
