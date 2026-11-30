@@ -8,7 +8,8 @@ export type Rule =
 export const workdayRule: Rule = { kind: 'weekly', weekdays: [1, 2, 3, 4, 5] }
 
 export interface Group { id: string; name: string }
-export interface UnscheduledTask { id: string; name: string; groupId: string }
+export interface Subtask { id: string; name: string; done: boolean }
+export interface UnscheduledTask { id: string; name: string; groupId: string; subtasks?: Subtask[] }
 export interface Task extends UnscheduledTask { start: Day; rule: Rule }
 export interface Occurrence {
   taskId: string
