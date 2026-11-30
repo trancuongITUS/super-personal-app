@@ -54,3 +54,7 @@
   .gym-columns { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
 }
 .gym-library { border-top: 1px solid var(--color-divider); margin-top: var(--space-5); padding-top: var(--space-2); }
+.gym-preview { display: grid; justify-items: center; gap: var(--space-2); margin: var(--space-3) 0; padding: var(--space-3); border: 1px solid var(--color-divider); border-radius: var(--radius-control); text-align: center; }
+.gym-preview img { width: min(100%, 15rem); height: auto; }
+.gym-preview figcaption { font-weight: var(--weight-semibold); }
+.gym-preview small a { color: var(--color-text-muted); }
