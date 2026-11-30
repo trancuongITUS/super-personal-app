@@ -139,12 +139,13 @@ export default function TasksPage() {
         <option value="">Tất cả nhóm</option>{records.groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}</select></label>}
     </div>
     {records && <section className="ds-surface task-list">
-      <div className="task-list-head task-backlog-head">
-        <h2 className="ds-heading"><button className="ds-quiet" aria-expanded={expanded} aria-controls="unscheduled-list"
-          onClick={() => setExpanded(!expanded)}>Việc lớn ({waiting.length}) <span aria-hidden="true">{expanded ? '▴' : '▾'}</span></button></h2>
-        {expanded && !editor && <button disabled={busy} onClick={() => setEditor({ generation, unscheduled: true })}>Thêm việc lớn</button>}
-      </div>
-      <div id="unscheduled-list" hidden={!expanded}>
+      <h2 className="ds-heading"><button className="waiting-toggle" aria-expanded={expanded} aria-controls="unscheduled-list"
+        onClick={() => setExpanded(!expanded)}>
+        Việc lớn <span className="waiting-count" aria-label={waiting.length + ' việc'}>{waiting.length}</span>
+        <span className="waiting-chevron" aria-hidden="true" />
+      </button></h2>
+      <div id="unscheduled-list" className="waiting-body" hidden={!expanded}>
+        {!editor && <button className="ds-primary waiting-add" disabled={busy} onClick={() => setEditor({ generation, unscheduled: true })}>Thêm việc lớn</button>}
         {waiting.length === 0 ? <p className="task-empty">Chưa có việc lớn{filter ? ' trong nhóm này' : ''}.</p> :
           <ul>{waiting.map(task => <li key={task.id} className="task-row">
             <span className="task-check"><span><strong>{task.name}</strong><small>{records.groups.find(group => group.id === task.groupId)?.name}</small></span></span>
