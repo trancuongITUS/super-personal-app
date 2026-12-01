@@ -54,7 +54,6 @@
 .gym .gym-outcome p { margin-block: var(--space-2) 0; overflow-wrap: anywhere; }
 .gym .gym-confirm { width: min(26rem, calc(100% - 2rem)); max-height: calc(100% - 2rem); overflow: auto; }
 .gym-confirm::backdrop { background: rgb(0 0 0 / .55); }
-.gym-reason { overflow-wrap: anywhere; }
 @media (min-width: 48rem) {
   .gym-columns { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
 }
@@ -64,7 +63,7 @@
 .gym-preview figcaption { font-weight: var(--weight-semibold); }
 .gym-preview small a { color: var(--color-text-muted); }
 
-.gym-month, .gym-calendar-exercises { display: grid; gap: var(--space-4); }
+.gym-month { display: grid; gap: var(--space-4); }
 .gym-month .calendar-grid button { padding-block: var(--space-1) var(--space-3); }
 .gym-month .calendar-grid button[aria-current=date][aria-pressed=true] {
   box-shadow: inset 0 0 0 2px var(--color-on-accent);
@@ -99,10 +98,6 @@
   font-size: var(--text-label);
 }
 .gym-calendar-legend li { display: flex; align-items: center; gap: var(--space-2); }
-.gym-calendar-exercises { margin-block-start: var(--space-4); }
-.gym-calendar-exercises h4 { margin: 0 0 var(--space-2); overflow-wrap: anywhere; }
-.gym-calendar-exercises th:nth-child(2) { inline-size: 35%; }
-.gym-calendar-exercises td { overflow-wrap: anywhere; }
 .gym-calendar-detail > p:last-child { margin-block-end: 0; }
 
 .gym-attendance { min-width: 0; }

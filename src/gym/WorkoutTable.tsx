@@ -8,10 +8,21 @@ import { finishWorkout, loadDay, removeExercise, watchWorkoutChanges, WorkoutCon
 const keyOf = (c: Cell) => [c.slotId, c.index, c.field].join('/')
 type Change = { cell: Cell; value?: number | null }
 type Action = { kind: 'off' | 'completed' } | { kind: 'remove'; slotId: string }
+type WorkoutTableProps = {
+  initial: Workout
+  generation: number
+  prior: Workout | null
+  calendar?: boolean
+  onDayChange?: () => void
+  onClosed: () => void
+}
 
-export default function WorkoutTable({ initial, prior, generation, onDayChange, onClosed }: {
-  initial: Workout; generation: number; prior: Workout | null; onDayChange: () => void; onClosed: () => void
-}) {
+const resultFields: Field[] = ['kg', 'rep']
+const todayColumnWidths = [9, 18, 15, 15, 21.5, 21.5]
+
+export default function WorkoutTable({
+  initial, prior, generation, calendar = false, onDayChange, onClosed,
+}: WorkoutTableProps) {
   const [workout, setWorkout] = useState(initial)
   const [draft, setDraft] = useState<Record<string, string>>({})
   const [cursor, setCursor] = useState(initial.cursor)
@@ -32,7 +43,12 @@ export default function WorkoutTable({ initial, prior, generation, onDayChange, 
     const raw = draft[keyOf(cell)]
     return raw !== undefined && parseValue(raw, cell.field) === undefined
   }).map(keyOf))
+  const scope = calendar ? 'calendar' : 'today'
   const outcome = workout.outcome
+  const showPrior = !calendar
+  const showInputs = !calendar && !outcome
+  const unitHeaders = calendar ? ['rep', 'kg', 'rep'] : ['rep', 'kg', 'rep', 'kg', 'rep']
+  const currentUnitsStart = calendar ? 1 : 3
   const adoptWorkout = useCallback((saved: Workout) => {
     for (const [key, change] of latest.current) {
       if (saved.results[change.cell.slotId]) continue
@@ -68,8 +84,8 @@ export default function WorkoutTable({ initial, prior, generation, onDayChange, 
 
   function handleConflict(error: unknown) {
     if (!(error instanceof WorkoutConflict)) return false
-    if (error.code === 'day') onDayChange()
-    else if (error.code === 'closed') onClosed()
+    if (error.code === 'day') onDayChange?.()
+    else if (error.code === 'closed' || (calendar && error.code === 'missing')) onClosed()
     else if (error.code === 'missing') {
       void loadDay(workout.day).then(({ workout }) => { if (workout) adoptWorkout(workout) }, onClosed)
       setPendingAction(null)
@@ -108,17 +124,18 @@ export default function WorkoutTable({ initial, prior, generation, onDayChange, 
     try {
       await Promise.all(pending.current)
       if (next.kind === 'remove') {
-        const saved = await removeExercise(workout, next.slotId, confirmed, generation)
+        const saved = await removeExercise(workout, next.slotId, confirmed, generation, scope)
         adoptWorkout(saved)
       } else {
         if (invalid.size || failed.current.size) {
           setActionError('Hủy xác nhận để sửa hoặc thử lưu lại các ô trước khi chốt.')
           return
         }
-        const saved = await finishWorkout(workout, next.kind === 'off' ? { kind: 'off', reason } : { kind: 'completed' }, generation)
+        const saved = await finishWorkout(workout, next.kind === 'off' ? { kind: 'off', reason } : { kind: 'completed' }, generation, scope)
         adoptWorkout(saved)
       }
       setPendingAction(null)
+      if (calendar) onClosed()
     } catch (error) {
       if (handleConflict(error)) return
       if (error instanceof WorkoutConflict && error.code === 'confirm') {
@@ -146,11 +163,11 @@ export default function WorkoutTable({ initial, prior, generation, onDayChange, 
       enterKeyHint={index + 1 === cells.length ? 'done' : 'next'} autoComplete="off"
       value={draft[key] ?? saved ?? ''}
       onFocus={() => {
-        if (localDay() !== workout.day) { onDayChange(); return }
+        if (localDay() !== workout.day) { onDayChange?.(); return }
         setCursor(cell); persist({ cell })
       }}
       onChange={e => {
-        if (localDay() !== workout.day) { onDayChange(); return }
+        if (localDay() !== workout.day) { onDayChange?.(); return }
         const raw = e.target.value
         setDraft(old => ({ ...old, [key]: raw }))
         const value = parseValue(raw, cell.field)
@@ -169,15 +186,23 @@ export default function WorkoutTable({ initial, prior, generation, onDayChange, 
     {workout.exercises.map(slot => {
       const name = catalog.find(e => e.id === slot.exerciseId)?.name ?? slot.exerciseId
       return <section className="ds-surface gym-exercise" key={slot.id}><div className="gym-row"><h3 className="ds-heading">{name}</h3><span className="ds-tag">{slot.targets.length} set</span></div>
-        <table aria-label={name}><colgroup>{[9, 18, 15, 15, 21.5, 21.5].map((w,i) => <col key={i} style={{ width: w + '%' }} />)}</colgroup>
-          <thead><tr><th rowSpan={2}>Set</th><th>Giáo án</th><th colSpan={2}>Gần nhất{prior && <small><time dateTime={prior.day}>{displayDay(prior.day, { day: '2-digit', month: '2-digit', year: 'numeric' })}</time></small>}</th><th className="gym-current" colSpan={2}>Hôm nay</th></tr>
-            <tr>{['rep', 'kg', 'rep', 'kg', 'rep'].map((u, i) => <th className={i >= 3 ? 'gym-current' : undefined} key={i}>{u}</th>)}</tr></thead>
+        <table aria-label={name}>
+          {showPrior && <colgroup>{todayColumnWidths.map((width, index) =>
+            <col key={index} style={{ width: width + '%' }} />)}</colgroup>}
+          <thead><tr><th rowSpan={2}>Set</th><th>Giáo án</th>
+            {showPrior && <th colSpan={2}>Gần nhất{prior && <small><time dateTime={prior.day}>{displayDay(prior.day, { day: '2-digit', month: '2-digit', year: 'numeric' })}</time></small>}</th>}
+            <th className="gym-current" colSpan={2}>{calendar ? 'Kết quả' : 'Hôm nay'}</th></tr>
+            <tr>{unitHeaders.map((unit, index) =>
+              <th className={index >= currentUnitsStart ? 'gym-current' : undefined} key={index}>{unit}</th>)}</tr></thead>
           <tbody>{slot.targets.map((n, index) => {
             const last = prior?.results[slot.id]?.[index]
-            return <tr key={index}><th scope="row">{index + 1}</th><td>{n}</td><td>{last?.kg ?? '—'}</td><td>{last?.rep ?? '—'}</td>
-              {(['kg', 'rep'] as Field[]).map(field => {
+            return <tr key={index}><th scope="row">{index + 1}</th><td>{n}</td>
+              {showPrior && <><td>{last?.kg ?? '—'}</td><td>{last?.rep ?? '—'}</td></>}
+              {resultFields.map(field => {
                 const saved = workout.results[slot.id][index][field]
-                return <td key={field}>{outcome ? saved ?? '—' : renderInput({ slotId: slot.id, index, field }, name, saved)}</td>
+                return <td key={field}>{showInputs
+                  ? renderInput({ slotId: slot.id, index, field }, name, saved)
+                  : saved ?? '—'}</td>
               })}</tr>
           })}</tbody>
         </table>
@@ -196,7 +221,7 @@ export default function WorkoutTable({ initial, prior, generation, onDayChange, 
           if (latest.current.get(key) === change && !invalid.has(key)) persist(change)
         }
       }}>Thử lại</button></p>}
-      {cursor && currentIndex >= 0 && <button className="ds-primary gym-next" disabled={busy || invalid.has(keyOf(cursor))} onMouseDown={e => e.preventDefault()} onClick={() => advance(currentIndex)}>{currentIndex === cells.length - 1 ? 'Hoàn tất' : 'Tiếp'}</button>}
+      {!calendar && cursor && currentIndex >= 0 && <button className="ds-primary gym-next" disabled={busy || invalid.has(keyOf(cursor))} onMouseDown={e => e.preventDefault()} onClick={() => advance(currentIndex)}>{currentIndex === cells.length - 1 ? 'Hoàn tất' : 'Tiếp'}</button>}
       <div className="gym-actions"><button className="ds-primary" disabled={busy} onClick={() => setPendingAction({ kind: 'completed' })}>Hoàn thành</button></div>
       {!action && actionError && <p role="alert">{actionError}</p>}
     </>}
@@ -213,7 +238,7 @@ export default function WorkoutTable({ initial, prior, generation, onDayChange, 
           {action.kind === 'off' ? 'Xác nhận nghỉ đột xuất' : action.kind === 'completed' ? 'Xác nhận hoàn thành' : 'Xóa bài khỏi buổi này'}
         </h3>
         <p>{action.kind === 'remove'
-          ? 'Các set đã ghi cho bài này sẽ bị xóa khỏi buổi hôm nay.'
+          ? 'Các set đã ghi cho bài này sẽ bị xóa khỏi buổi tập này.'
           : 'Buổi tập sẽ được khóa vĩnh viễn. Sau khi chốt, bạn chỉ có thể xem lại.'}</p>
         {action.kind === 'off' && <label>Lý do nghỉ<input name="reason" required readOnly={busy} /></label>}
         {actionError && <p role="alert">{actionError}</p>}

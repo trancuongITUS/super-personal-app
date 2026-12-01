@@ -85,6 +85,11 @@
     "muscleGroup": "back"
   },
   {
+    "id": "neutral-grip-lat-pulldown",
+    "name": "Neutral-Grip Lat Pulldown",
+    "muscleGroup": "back"
+  },
+  {
     "id": "seated-cable-row",
     "name": "Seated Cable Row",
     "muscleGroup": "back"
@@ -167,6 +172,11 @@
   {
     "id": "cable-curl",
     "name": "Cable Curl",
+    "muscleGroup": "biceps"
+  },
+  {
+    "id": "rope-cable-curl",
+    "name": "Rope Cable Curl",
     "muscleGroup": "biceps"
   },
   {

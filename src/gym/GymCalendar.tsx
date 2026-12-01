@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import MonthCalendar from '../MonthCalendar'
 import { displayDay, localDay, monthBounds } from '../tasks/schedule'
-import catalog from './exercises.json'
+import WorkoutTable from './WorkoutTable'
 import { calendarEntry } from './model'
 import type { CalendarEntry } from './model'
 import { loadMonth } from './store'
@@ -63,41 +63,14 @@ export default function GymCalendar({ today, revision }: { today: string; revisi
       <h2 className="ds-heading" id="gym-calendar-date"><time dateTime={date}>{displayDay(date)}</time></h2>
       {data === undefined && <p role="status" className="ds-muted">Đang tải lịch tháng…</p>}
       {data === null && <p role="alert">Chưa đọc được lịch tháng. <button onClick={() => retry(n => n + 1)}>Thử lại</button></p>}
-      {selected && <DayDetails entry={selected} />}
+      {selected && data && ('workout' in selected ? <>
+        <div className="gym-calendar-summary">
+          <h3 className="ds-heading">{selected.workout.name}</h3>
+          <span className="ds-tag">{labels[selected.kind]}</span>
+        </div>
+        <WorkoutTable key={date} calendar initial={selected.workout} prior={null} generation={data.generation}
+          onClosed={() => retry(n => n + 1)} />
+      </> : <p className="ds-muted">{labels[selected.kind]}</p>)}
     </section>
   </div>
-}
-
-function DayDetails({ entry }: { entry: CalendarEntry }) {
-  if (!('workout' in entry)) return <p className="ds-muted">{labels[entry.kind]}</p>
-  const { kind, workout } = entry
-  const recorded = kind === 'recorded' || kind === 'completed'
-  return <>
-    <div className="gym-calendar-summary">
-      <h3 className="ds-heading">{workout.name}</h3>
-      <span className="ds-tag">{labels[kind]}</span>
-    </div>
-    {workout.outcome?.kind === 'off' && <p className="gym-reason">{workout.outcome.reason}</p>}
-    {!workout.exercises.length && <p className="ds-muted">Buổi này không còn bài tập.</p>}
-    <div className="gym-calendar-exercises">
-      {workout.exercises.map(slot => {
-        const name = catalog.find(exercise => exercise.id === slot.exerciseId)?.name ?? slot.exerciseId
-        return <div key={slot.id}>
-          <h4>{name}</h4>
-          <table aria-label={name}>
-            <thead><tr><th scope="col">Set</th><th scope="col">Mục tiêu (rep)</th>
-              {recorded && <><th scope="col">Kg</th><th scope="col">Rep</th></>}
-            </tr></thead>
-            <tbody>{slot.targets.map((target, index) => {
-              const result = workout.results[slot.id]?.[index]
-              return <tr key={index}>
-                <th scope="row">{index + 1}</th><td>{target}</td>
-                {recorded && <><td>{result?.kg ?? '—'}</td><td>{result?.rep ?? '—'}</td></>}
-              </tr>
-            })}</tbody>
-          </table>
-        </div>
-      })}
-    </div>
-  </>
 }
