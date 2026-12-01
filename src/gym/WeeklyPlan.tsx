@@ -6,7 +6,7 @@ import { savePlan } from './store'
 
 const days = ['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy']
 
-export default function WeeklyPlan({ initial, onSaved }: { initial: Plan; onSaved: () => void }) {
+export default function WeeklyPlan({ initial, generation, onSaved }: { initial: Plan; generation: number; onSaved: () => void }) {
   const [plan, setPlan] = useState(initial)
   const [selected, select] = useState(initial.templates[0]?.id)
   const [exercise, choose] = useState(catalog[0].id)
@@ -38,7 +38,7 @@ export default function WeeklyPlan({ initial, onSaved }: { initial: Plan; onSave
       return
     }
     setBusy(true)
-    try { await savePlan(plan); onSaved() }
+    try { await savePlan(plan, generation); onSaved() }
     catch { setError('Chưa lưu được giáo án. Hãy thử lưu lại.'); setBusy(false) }
   }
   return <section className="gym-editor">

@@ -9,8 +9,8 @@ const keyOf = (c: Cell) => [c.slotId, c.index, c.field].join('/')
 type Change = { cell: Cell; value?: number | null }
 type Action = { kind: 'off' | 'completed' } | { kind: 'remove'; slotId: string }
 
-export default function WorkoutTable({ initial, prior, onDayChange, onClosed }: {
-  initial: Workout; prior: Workout | null; onDayChange: () => void; onClosed: () => void
+export default function WorkoutTable({ initial, prior, generation, onDayChange, onClosed }: {
+  initial: Workout; generation: number; prior: Workout | null; onDayChange: () => void; onClosed: () => void
 }) {
   const [workout, setWorkout] = useState(initial)
   const [draft, setDraft] = useState<Record<string, string>>({})
@@ -89,7 +89,7 @@ export default function WorkoutTable({ initial, prior, onDayChange, onClosed }: 
       else failed.current.delete(key)
       setSaveError(failed.current.size ? 'Chưa lưu được dữ liệu.' : '')
     }
-    const write = writeCell(workout, change.cell, change.value)
+    const write = writeCell(workout, change.cell, change.value, generation)
       .then(() => recordSave(), recordSave).finally(() => pending.current.delete(write))
     pending.current.add(write)
   }
@@ -108,14 +108,14 @@ export default function WorkoutTable({ initial, prior, onDayChange, onClosed }: 
     try {
       await Promise.all(pending.current)
       if (next.kind === 'remove') {
-        const saved = await removeExercise(workout, next.slotId, confirmed)
+        const saved = await removeExercise(workout, next.slotId, confirmed, generation)
         adoptWorkout(saved)
       } else {
         if (invalid.size || failed.current.size) {
           setActionError('Hủy xác nhận để sửa hoặc thử lưu lại các ô trước khi chốt.')
           return
         }
-        const saved = await finishWorkout(workout, next.kind === 'off' ? { kind: 'off', reason } : { kind: 'completed' })
+        const saved = await finishWorkout(workout, next.kind === 'off' ? { kind: 'off', reason } : { kind: 'completed' }, generation)
         adoptWorkout(saved)
       }
       setPendingAction(null)
