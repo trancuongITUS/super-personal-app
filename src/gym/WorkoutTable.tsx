@@ -1,57 +1,148 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { displayDay, localDay } from '../tasks/schedule'
 import catalog from './exercises.json'
-import { parseValue } from './model'
+import { hasResults, parseValue } from './model'
 import type { Cell, Field, Workout } from './model'
-import { writeCell } from './store'
+import { finishWorkout, loadDay, removeExercise, watchWorkoutChanges, WorkoutConflict, writeCell } from './store'
 
 const keyOf = (c: Cell) => [c.slotId, c.index, c.field].join('/')
 type Change = { cell: Cell; value?: number | null }
+type Action = { kind: 'off' | 'completed' } | { kind: 'remove'; slotId: string }
 
-export default function WorkoutTable({ workout, prior, onDayChange }: {
-  workout: Workout; prior: Workout | null; onDayChange: () => void
+export default function WorkoutTable({ initial, prior, generation, onDayChange, onClosed }: {
+  initial: Workout; generation: number; prior: Workout | null; onDayChange: () => void; onClosed: () => void
 }) {
+  const [workout, setWorkout] = useState(initial)
   const [draft, setDraft] = useState<Record<string, string>>({})
-  const [cursor, setCursor] = useState(workout.cursor)
-  const [failed, setFailed] = useState<Record<string, Change>>({})
-  const [invalid, setInvalid] = useState<Record<string, boolean>>({})
+  const [cursor, setCursor] = useState(initial.cursor)
+  const [saveError, setSaveError] = useState('')
+  const [action, setAction] = useState<Action | null>(null)
+  const [actionError, setActionError] = useState('')
+  const [busy, setBusy] = useState(false)
   const latest = useRef(new Map<string, Change>())
+  const pending = useRef(new Set<Promise<void>>())
+  const failed = useRef(new Map<string, Change>())
+  const acting = useRef(false)
+  const dialog = useRef<HTMLDialogElement>(null)
   const inputs = useRef(new Map<string, HTMLInputElement>())
   const cells = workout.exercises.flatMap(slot => slot.targets.flatMap((_, index) =>
     (['kg', 'rep'] as const).map(field => ({ slotId: slot.id, index, field }))))
   const currentIndex = cursor ? cells.findIndex(c => keyOf(c) === keyOf(cursor)) : -1
+  const invalid = new Set(cells.filter(cell => {
+    const raw = draft[keyOf(cell)]
+    return raw !== undefined && parseValue(raw, cell.field) === undefined
+  }).map(keyOf))
+  const outcome = workout.outcome
+  const adoptWorkout = useCallback((saved: Workout) => {
+    for (const [key, change] of latest.current) {
+      if (saved.results[change.cell.slotId]) continue
+      latest.current.delete(key)
+      failed.current.delete(key)
+    }
+    setSaveError(failed.current.size ? 'Chưa lưu được dữ liệu.' : '')
+    setCursor(old => old && !saved.outcome && saved.results[old.slotId] ? old : null)
+    setWorkout(old => old.outcome ? old : saved)
+    if (saved.outcome) {
+      dialog.current?.close()
+      setAction(null)
+    }
+  }, [])
 
   useEffect(() => {
-    if (!workout.cursor) return
-    const input = inputs.current.get(keyOf(workout.cursor))
+    if (!initial.cursor || initial.outcome) return
+    const input = inputs.current.get(keyOf(initial.cursor))
     input?.focus({ preventScroll: true })
     input?.scrollIntoView({ block: 'center' })
-  }, [workout])
+  }, [initial])
+  useEffect(() => {
+    let live = true
+    const stop = watchWorkoutChanges(day => {
+      if (day !== initial.day) return
+      void loadDay(day).then(({ workout }) => { if (live && workout) adoptWorkout(workout) }, () => {})
+    })
+    return () => { live = false; stop() }
+  }, [initial.day, adoptWorkout])
+  useEffect(() => {
+    if (action && !dialog.current?.open) dialog.current?.showModal()
+  }, [action])
+
+  function handleConflict(error: unknown) {
+    if (!(error instanceof WorkoutConflict)) return false
+    if (error.code === 'day') onDayChange()
+    else if (error.code === 'closed') onClosed()
+    else if (error.code === 'missing') {
+      void loadDay(workout.day).then(({ workout }) => { if (workout) adoptWorkout(workout) }, onClosed)
+      setPendingAction(null)
+    }
+    else return false
+    return true
+  }
+
   function persist(change: Change) {
+    if (acting.current) return
     const key = change.value === undefined ? 'cursor' : keyOf(change.cell)
     latest.current.set(key, change)
-    const finish = (success: boolean) => {
+    const recordSave = (error?: unknown) => {
+      if (error && handleConflict(error)) return
       if (latest.current.get(key) !== change) return
-      setFailed(old => {
-        const next = { ...old }
-        if (success) delete next[key]
-        else next[key] = change
-        return next
-      })
+      if (error) failed.current.set(key, change)
+      else failed.current.delete(key)
+      setSaveError(failed.current.size ? 'Chưa lưu được dữ liệu.' : '')
     }
-    writeCell(workout, change.cell, change.value).then(() => finish(true), () => finish(false))
+    const write = writeCell(workout, change.cell, change.value, generation)
+      .then(() => recordSave(), recordSave).finally(() => pending.current.delete(write))
+    pending.current.add(write)
+  }
+
+  function setPendingAction(next: Action | null) {
+    if (!next) dialog.current?.close()
+    setActionError('')
+    setAction(next)
+  }
+
+  async function applyAction(next: Action, confirmed = false, reason = '') {
+    if (acting.current) return
+    acting.current = true
+    setBusy(true)
+    setActionError('')
+    try {
+      await Promise.all(pending.current)
+      if (next.kind === 'remove') {
+        const saved = await removeExercise(workout, next.slotId, confirmed, generation)
+        adoptWorkout(saved)
+      } else {
+        if (invalid.size || failed.current.size) {
+          setActionError('Hủy xác nhận để sửa hoặc thử lưu lại các ô trước khi chốt.')
+          return
+        }
+        const saved = await finishWorkout(workout, next.kind === 'off' ? { kind: 'off', reason } : { kind: 'completed' }, generation)
+        adoptWorkout(saved)
+      }
+      setPendingAction(null)
+    } catch (error) {
+      if (handleConflict(error)) return
+      if (error instanceof WorkoutConflict && error.code === 'confirm') {
+        setPendingAction(next)
+      } else {
+        setActionError(error instanceof WorkoutConflict ? error.message : 'Thao tác chưa được lưu. Hãy thử lại.')
+      }
+    } finally {
+      acting.current = false
+      setBusy(false)
+    }
   }
   function advance(index: number) {
     const next = cells[index + 1]
     if (next) inputs.current.get(keyOf(next))?.focus()
     else if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
   }
-  function input(cell: Cell, name: string, saved: number | null) {
+  function renderInput(cell: Cell, name: string, saved: number | null) {
     const key = keyOf(cell)
     const index = cells.findIndex(c => keyOf(c) === key)
     return <input ref={el => { if (el) inputs.current.set(key, el); else inputs.current.delete(key) }}
       aria-label={`${name}, set ${cell.index + 1}, ${cell.field}`}
-      aria-invalid={invalid[key] || undefined} inputMode={cell.field === 'kg' ? 'decimal' : 'numeric'}
+      aria-invalid={invalid.has(key) || undefined} inputMode={cell.field === 'kg' ? 'decimal' : 'numeric'}
+      readOnly={busy}
       enterKeyHint={index + 1 === cells.length ? 'done' : 'next'} autoComplete="off"
       value={draft[key] ?? saved ?? ''}
       onFocus={() => {
@@ -63,12 +154,18 @@ export default function WorkoutTable({ workout, prior, onDayChange }: {
         const raw = e.target.value
         setDraft(old => ({ ...old, [key]: raw }))
         const value = parseValue(raw, cell.field)
-        setInvalid(old => ({ ...old, [key]: value === undefined }))
         if (value !== undefined) persist({ cell, value })
       }}
-      onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (!invalid[key]) advance(index) } }} />
+      onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (!invalid.has(key)) advance(index) } }} />
   }
   return <div className="gym-log">
+    {outcome
+      ? <section className="ds-surface gym-outcome" aria-live="polite">
+        <strong>{outcome.kind === 'off' ? 'Nghỉ đột xuất' : 'Đã hoàn thành'}</strong>
+        {outcome.kind === 'off' && <p>{outcome.reason}</p>}
+      </section>
+      : <div className="gym-actions"><button disabled={busy} onClick={() => setPendingAction({ kind: 'off' })}>Off tập</button></div>}
+    {!workout.exercises.length && <p className="ds-muted">Buổi này không còn bài tập.</p>}
     {workout.exercises.map(slot => {
       const name = catalog.find(e => e.id === slot.exerciseId)?.name ?? slot.exerciseId
       return <section className="ds-surface gym-exercise" key={slot.id}><div className="gym-row"><h3 className="ds-heading">{name}</h3><span className="ds-tag">{slot.targets.length} set</span></div>
@@ -78,12 +175,53 @@ export default function WorkoutTable({ workout, prior, onDayChange }: {
           <tbody>{slot.targets.map((n, index) => {
             const last = prior?.results[slot.id]?.[index]
             return <tr key={index}><th scope="row">{index + 1}</th><td>{n}</td><td>{last?.kg ?? '—'}</td><td>{last?.rep ?? '—'}</td>
-              {(['kg', 'rep'] as Field[]).map(field => <td key={field}>{input({ slotId: slot.id, index, field }, name, workout.results[slot.id][index][field])}</td>)}</tr>
+              {(['kg', 'rep'] as Field[]).map(field => {
+                const saved = workout.results[slot.id][index][field]
+                return <td key={field}>{outcome ? saved ?? '—' : renderInput({ slotId: slot.id, index, field }, name, saved)}</td>
+              })}</tr>
           })}</tbody>
-        </table></section>
+        </table>
+        {!outcome && <button className="gym-remove" aria-label={`Xóa khỏi buổi này: ${name}`} disabled={busy} onClick={() => {
+          const next = { kind: 'remove', slotId: slot.id } as const
+          const entered = cells.some(cell => cell.slotId === slot.id && draft[keyOf(cell)])
+          if (entered || hasResults(workout.results[slot.id])) setPendingAction(next)
+          else void applyAction(next)
+        }}>Xóa khỏi buổi này</button>}
+      </section>
     })}
-    {Object.values(invalid).some(Boolean) && <p role="alert">Nhập kg không âm và rep nguyên không âm.</p>}
-    {!!Object.keys(failed).length && <p role="alert">Chưa lưu được dữ liệu. <button onClick={() => Object.entries(failed).forEach(([key, change]) => { if (latest.current.get(key) === change) persist(change) })}>Thử lại</button></p>}
-    {cursor && <button className="ds-primary gym-next" disabled={invalid[keyOf(cursor)]} onMouseDown={e => e.preventDefault()} onClick={() => advance(currentIndex)}>{currentIndex === cells.length - 1 ? 'Hoàn tất' : 'Tiếp'}</button>}
+    {!outcome && <>
+      {invalid.size > 0 && <p role="alert">Nhập kg không âm và rep nguyên không âm.</p>}
+      {saveError && <p role="alert">{saveError} <button disabled={busy} onClick={() => {
+        for (const [key, change] of failed.current) {
+          if (latest.current.get(key) === change && !invalid.has(key)) persist(change)
+        }
+      }}>Thử lại</button></p>}
+      {cursor && currentIndex >= 0 && <button className="ds-primary gym-next" disabled={busy || invalid.has(keyOf(cursor))} onMouseDown={e => e.preventDefault()} onClick={() => advance(currentIndex)}>{currentIndex === cells.length - 1 ? 'Hoàn tất' : 'Tiếp'}</button>}
+      <div className="gym-actions"><button className="ds-primary" disabled={busy} onClick={() => setPendingAction({ kind: 'completed' })}>Hoàn thành</button></div>
+      {!action && actionError && <p role="alert">{actionError}</p>}
+    </>}
+    {action && <dialog className="ds-surface gym-confirm" ref={dialog} aria-labelledby="gym-confirm-title" onCancel={event => {
+      event.preventDefault()
+      if (!acting.current) setPendingAction(null)
+    }}>
+      <form onSubmit={event => {
+        event.preventDefault()
+        const reason = new FormData(event.currentTarget).get('reason')
+        void applyAction(action, true, typeof reason === 'string' ? reason : '')
+      }}>
+        <h3 className="ds-heading" id="gym-confirm-title">
+          {action.kind === 'off' ? 'Xác nhận nghỉ đột xuất' : action.kind === 'completed' ? 'Xác nhận hoàn thành' : 'Xóa bài khỏi buổi này'}
+        </h3>
+        <p>{action.kind === 'remove'
+          ? 'Các set đã ghi cho bài này sẽ bị xóa khỏi buổi hôm nay.'
+          : 'Buổi tập sẽ được khóa vĩnh viễn. Sau khi chốt, bạn chỉ có thể xem lại.'}</p>
+        {action.kind === 'off' && <label>Lý do nghỉ<input name="reason" required readOnly={busy} /></label>}
+        {actionError && <p role="alert">{actionError}</p>}
+        <div className="gym-actions">
+          <button type="button" disabled={busy} onClick={() => setPendingAction(null)}>Hủy</button>
+          <button className="ds-primary" disabled={busy} type="submit">{action.kind === 'remove' ? 'Xóa bài' : 'Xác nhận chốt'}</button>
+        </div>
+      </form>
+    </dialog>}
   </div>
 }

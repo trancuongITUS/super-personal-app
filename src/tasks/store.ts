@@ -1,39 +1,11 @@
 import { newTaskId, occurrences } from './schedule.ts'
 import type { Change, Group, Records, Subtask, Task, UnscheduledTask } from './schedule'
+import { connect, dataStores, notifyStore, readMetadata, result, transaction } from '../storage.ts'
+import type { StoreMetadata } from '../storage.ts'
+import type { GymBackup } from '../settings/backup.ts'
+export { subscribeStore } from '../storage.ts'
 
-const dataStores = ['groups', 'tasks', 'changes', 'unscheduledTasks'] as const
-const signal = new EventTarget()
-const channel = typeof window !== 'undefined' && typeof BroadcastChannel === 'function' ? new BroadcastChannel('super-personal-tasks') : null
-channel?.addEventListener('message', () => signal.dispatchEvent(new Event('change')))
-
-export function subscribeStore(listener: () => void) {
-  signal.addEventListener('change', listener)
-  return () => signal.removeEventListener('change', listener)
-}
-
-function connect(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open('super-personal-tasks', 3)
-    request.onupgradeneeded = () => {
-      const db = request.result
-      for (const name of dataStores) {
-        if (!db.objectStoreNames.contains(name)) {
-          db.createObjectStore(name, { keyPath: name === 'changes' ? ['taskId', 'origin'] : 'id' })
-        }
-      }
-      if (!db.objectStoreNames.contains('metadata')) db.createObjectStore('metadata')
-    }
-    request.onerror = () => reject(request.error)
-    request.onsuccess = () => resolve(request.result)
-  })
-}
-
-interface Metadata {
-  revision: number
-  generation: number
-  lastExport: { at: string; revision: number } | null
-}
-type Snapshot = Metadata & { records: Records }
+type Snapshot = StoreMetadata & { records: Records }
 export type TaskRef = { taskId: string; origin: string }
 export interface Placement {
   source: { waiting: string } | TaskRef
@@ -56,43 +28,24 @@ export type Mutation = (
   | { schedule: { id: string; start: string } } | { unschedule: { id: string; origin: string } }
 ) & { group?: Group }
 
-function result<T>(request: IDBRequest<T>): Promise<T> {
-  return new Promise((resolve, reject) => {
-    request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(request.error)
-  })
-}
-
-async function transact<T>(mode: IDBTransactionMode, action: (tx: IDBTransaction, meta: Metadata) => Promise<T>) {
+async function transact<T>(mode: IDBTransactionMode, action: (tx: IDBTransaction, meta: StoreMetadata) => Promise<T>, includeGym = false) {
   const db = await connect()
   try {
-    const tx = db.transaction([...dataStores, 'metadata'], mode)
-    const committed = new Promise<void>((resolve, reject) => {
-      tx.oncomplete = () => resolve()
-      tx.onabort = () => reject(tx.error ?? new Error('Giao dịch đã bị hủy.'))
-    })
-    try {
-      const meta: Metadata = await result(tx.objectStore('metadata').get('state')) ??
-        { revision: 0, generation: 0, lastExport: null }
+    const stores = [...dataStores, 'metadata', ...(includeGym ? ['gymPlan', 'gymLogs'] : [])]
+    const value = await transaction(db, stores, mode, async tx => {
+      const meta = await readMetadata(tx)
       const value = await action(tx, meta)
       if (mode === 'readwrite') tx.objectStore('metadata').put(meta, 'state')
-      await committed
-      if (mode === 'readwrite') {
-        signal.dispatchEvent(new Event('change'))
-        channel?.postMessage(null)
-      }
       return value
-    } catch (error) {
-      try { tx.abort() } catch { /* Already aborted by IndexedDB. */ }
-      await committed.catch(() => {})
-      throw error
-    }
+    })
+    if (mode === 'readwrite') notifyStore(includeGym ? 'gym-restore' : undefined)
+    return value
   } finally {
     db.close()
   }
 }
 
-async function snapshot(tx: IDBTransaction, meta: Metadata): Promise<Snapshot> {
+async function snapshot(tx: IDBTransaction, meta: StoreMetadata): Promise<Snapshot> {
   const [groups, tasks, changes, unscheduledTasks] = await Promise.all(dataStores.map(name => result(tx.objectStore(name).getAll())))
   return { ...meta, records: { groups, tasks, changes, unscheduledTasks } }
 }
@@ -105,6 +58,17 @@ export function readSnapshot() {
   return transact('readonly', snapshot)
 }
 
+export function readBackupSnapshot() {
+  return transact('readonly', async (tx, meta) => {
+    const [tasks, plan, logs] = await Promise.all([
+      snapshot(tx, meta),
+      result<GymBackup['plan'] | undefined>(tx.objectStore('gymPlan').get('week')),
+      result<GymBackup['logs']>(tx.objectStore('gymLogs').getAll()),
+    ])
+    return { ...tasks, gym: { plan: plan ?? null, logs } }
+  }, true)
+}
+
 export function recordExport(at: string, revision: number) {
   return transact('readwrite', async (_tx, meta) => {
     // File preparation and delivery can finish in different orders across tabs.
@@ -112,7 +76,7 @@ export function recordExport(at: string, revision: number) {
   })
 }
 
-export function restoreRecords(records: Records, expectedRevision: number) {
+export function restoreRecords(records: Records, expectedRevision: number, gym?: GymBackup) {
   return transact('readwrite', async (tx, meta) => {
     if (expectedRevision !== meta.revision) throw new Error('Dữ liệu đã thay đổi. Hãy chọn lại tệp để xem trước.')
     for (const key of dataStores) {
@@ -120,9 +84,18 @@ export function restoreRecords(records: Records, expectedRevision: number) {
       store.clear()
       for (const row of records[key]) store.add(row)
     }
+    if (gym) {
+      const plan = tx.objectStore('gymPlan')
+      if (gym.plan) plan.put(gym.plan, 'week')
+      else plan.delete('week')
+      const logs = tx.objectStore('gymLogs')
+      logs.clear()
+      for (const workout of gym.logs) logs.add(workout)
+      tx.objectStore('metadata').put(meta.generation + 1, 'gymGeneration')
+    }
     meta.revision++
     meta.generation++
-  })
+  }, !!gym)
 }
 
 export class StaleFormError extends Error {}
@@ -139,7 +112,7 @@ function editChecklist(items: Subtask[], action: ChecklistAction): Subtask[] {
   return items.map(item => item.id === action.id ? { ...item, done: action.done } : item)
 }
 
-async function applyMutation(tx: IDBTransaction, write: Mutation, meta: Metadata) {
+async function applyMutation(tx: IDBTransaction, write: Mutation, meta: StoreMetadata) {
   const groups = tx.objectStore('groups')
   const tasks = tx.objectStore('tasks')
   const waiting = tx.objectStore('unscheduledTasks')

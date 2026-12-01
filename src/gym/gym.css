@@ -50,6 +50,11 @@
 .gym input[aria-invalid="true"] { border-color: var(--color-danger-text); }
 .gym [role="alert"] { background: var(--color-danger-soft); color: var(--color-danger-text); padding: var(--space-3); border-radius: var(--radius-control); }
 .gym .gym-next { position: sticky; bottom: max(var(--space-2), env(safe-area-inset-bottom)); justify-self: end; }
+.gym-remove { margin-block-start: var(--space-3); }
+.gym .gym-outcome p { margin-block: var(--space-2) 0; overflow-wrap: anywhere; }
+.gym .gym-confirm { width: min(26rem, calc(100% - 2rem)); max-height: calc(100% - 2rem); overflow: auto; }
+.gym-confirm::backdrop { background: rgb(0 0 0 / .55); }
+.gym-reason { overflow-wrap: anywhere; }
 @media (min-width: 48rem) {
   .gym-columns { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
 }
@@ -58,3 +63,138 @@
 .gym-preview img { width: min(100%, 15rem); height: auto; }
 .gym-preview figcaption { font-weight: var(--weight-semibold); }
 .gym-preview small a { color: var(--color-text-muted); }
+
+.gym-month, .gym-calendar-exercises { display: grid; gap: var(--space-4); }
+.gym-month .calendar-grid button { padding-block: var(--space-1) var(--space-3); }
+.gym-month .calendar-grid button[aria-current=date][aria-pressed=true] {
+  box-shadow: inset 0 0 0 2px var(--color-on-accent);
+}
+.gym-calendar-dot {
+  display: inline-block;
+  inline-size: var(--space-2);
+  block-size: var(--space-2);
+  border: 1px solid currentColor;
+  border-radius: var(--radius-pill);
+}
+.gym-calendar-dot[data-kind=recorded] { background: currentColor; }
+.gym-calendar-dot[data-kind=completed] { background: currentColor; border-radius: 0; }
+.gym-calendar-dot[data-kind=off] { border-radius: 0; transform: rotate(45deg); }
+.calendar-grid .gym-calendar-dot {
+  position: absolute;
+  inset-inline-start: calc(50% - var(--space-2) / 2);
+  inset-block-end: var(--space-1);
+}
+.gym-calendar-legend, .gym-calendar-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin-block-start: var(--space-3);
+}
+.gym-calendar-legend {
+  margin-block-end: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--color-text-muted);
+  font-size: var(--text-label);
+}
+.gym-calendar-legend li { display: flex; align-items: center; gap: var(--space-2); }
+.gym-calendar-exercises { margin-block-start: var(--space-4); }
+.gym-calendar-exercises h4 { margin: 0 0 var(--space-2); overflow-wrap: anywhere; }
+.gym-calendar-exercises th:nth-child(2) { inline-size: 35%; }
+.gym-calendar-exercises td { overflow-wrap: anywhere; }
+.gym-calendar-detail > p:last-child { margin-block-end: 0; }
+
+.gym-attendance { min-width: 0; }
+.gym-attendance-chart {
+  --attendance-cell: clamp(var(--space-6), 7vw, var(--space-8));
+  display: flex;
+  gap: var(--space-2);
+  margin-block-start: var(--space-4);
+  font-size: var(--text-label);
+  font-variant-numeric: tabular-nums;
+}
+.gym-attendance-weekdays, .gym-attendance-days {
+  display: grid;
+  grid-template-rows: repeat(7, var(--attendance-cell));
+  gap: var(--space-1);
+}
+.gym-attendance-weekdays {
+  align-items: center;
+  color: var(--color-text-muted);
+}
+.gym-attendance-days {
+  grid-auto-flow: column;
+  grid-auto-columns: var(--attendance-cell);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.gym-attendance [data-status] {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border-radius: var(--space-1);
+  color: var(--status-ink, var(--color-text-muted));
+  background: var(--status-fill, var(--color-canvas));
+  border: 1px solid var(--status-ink, var(--color-divider));
+}
+.gym-attendance [data-status=trained] {
+  --status-ink: var(--color-success-text);
+  --status-fill: var(--color-success-soft);
+}
+.gym-attendance [data-status=off] {
+  --status-ink: var(--color-danger-text);
+  --status-fill: var(--color-danger-soft);
+}
+.gym-attendance [data-status=rest] {
+  --status-ink: var(--color-warning-text);
+  --status-fill: var(--color-warning-soft);
+}
+.gym-attendance [data-selected=true] {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+  font-weight: var(--weight-bold);
+}
+.gym-attendance .gym-calendar-legend [data-status] { inline-size: var(--space-3); }
+.gym-attendance-selection, .gym-attendance-note {
+  margin: var(--space-3) 0 0;
+  font-size: var(--text-label);
+}
+.gym-attendance-selection { font-weight: var(--weight-semibold); }
+@media (min-width: 48rem) {
+  .gym-month {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    align-items: start;
+  }
+  .gym-calendar-detail { grid-row: 2; }
+  .gym-attendance { grid-column: 2; grid-row: 1 / span 2; }
+}
+@media (48rem <= width < 56rem) {
+  .gym-attendance-chart { --attendance-cell: var(--space-6); }
+}
+@media (forced-colors: active) {
+  .gym-month .calendar-grid button[aria-pressed=true] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+  .gym-month .calendar-grid button[aria-current=date] { border-color: ButtonText; }
+  .gym-month .calendar-grid button[aria-current=date][aria-pressed=true] {
+    border-color: Highlight;
+    box-shadow: inset 0 0 0 2px HighlightText;
+  }
+  .gym-calendar-dot {
+    forced-color-adjust: none;
+    color: CanvasText;
+  }
+  .calendar-grid .gym-calendar-dot { color: ButtonText; }
+  .calendar-grid button[aria-pressed=true] .gym-calendar-dot { color: HighlightText; }
+}
+@media (max-width: 25rem) {
+  .gym .ds-switch button { padding-inline: var(--space-2); }
+}
+@media (max-width: 23rem) {
+  .gym-month .calendar { margin-inline: calc(-1 * var(--space-4)); padding-inline: 0; }
+  .gym-calendar-legend { padding-inline: var(--space-2); }
+}

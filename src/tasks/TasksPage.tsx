@@ -3,7 +3,7 @@ import PageHeader from '../PageHeader'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { displayDay, localDay, monthBounds, occurrences, overdue, type Occurrence, type Records } from './schedule'
 import { loadRecords, StaleFormError, subscribeStore, type ChecklistParent, type Mutation } from './store'
-import TaskForm from './TaskForm'
+import TaskForm, { type DuplicateSource } from './TaskForm'
 import TaskDetails, { SubtaskProgress, TaskMenu } from './TaskDetails'
 import MonthCalendar from './MonthCalendar'
 import { TaskDrag, Grip, InsertionPoint, WaitingList } from './TaskDrag'
@@ -17,7 +17,7 @@ export default function TasksPage() {
   const [data, setData] = useState<{ records: Records; generation: number }>()
   const records = data?.records
   const generation = data?.generation ?? 0
-  const [editor, setEditor] = useState<{ row?: Occurrence; unscheduled?: boolean; generation: number }>()
+  const [editor, setEditor] = useState<{ row?: Occurrence; duplicate?: DuplicateSource; unscheduled?: boolean; generation: number }>()
   const [detail, setDetail] = useState<{ parent: ChecklistParent; generation: number }>()
   const [expanded, setExpanded] = useState(false)
   const [error, setError] = useState('')
@@ -95,6 +95,10 @@ export default function TasksPage() {
     }
   }
   const tasksById = new Map(records?.tasks.map(task => [task.id, task]))
+  function openDuplicate(name: string, groupId: string, items: { name: string }[], unscheduled = false) {
+    setError('')
+    setEditor({ generation, unscheduled, duplicate: { name, groupId, checklist: items.map(item => item.name) } })
+  }
   function list(rows: Occurrence[], old = false) {
     const done = rows.filter(row => row.done).length
     return <DayList date={date} old={old}>
@@ -134,6 +138,7 @@ export default function TasksPage() {
               <small>{records?.groups.find(g => g.id === row.groupId)?.name}{items.length > 0 && <> · <SubtaskProgress items={items} /></>}{(old || row.date !== row.origin) && ' · Ngày gốc ' + displayDay(row.origin, { dateStyle: 'short' })}</small></button></div>
             <TaskMenu name={row.name} disabled={busy} actions={[
               { label: 'Sửa', run: () => setEditor({ row, generation }) },
+              { label: 'Nhân bản', run: () => openDuplicate(row.name, row.groupId, items) },
               { label: 'Xoá', danger: true, run: () => {
                 if (window.confirm('Xoá riêng lượt “' + row.name + '” ngày ' + displayDay(row.date) + ' cùng ' + items.length + ' việc con?')) {
                   void save({ change: { ...parent, deleted: true } })
@@ -208,12 +213,15 @@ export default function TasksPage() {
               <div className="task-check"><button className="task-name" id={buttonId} disabled={busy || !!editor} onClick={() => openDetail(parent, buttonId)}>
                 <strong>{task.name}</strong><small>{records.groups.find(group => group.id === task.groupId)?.name}{!!task.subtasks?.length && <> · <SubtaskProgress items={task.subtasks} /></>}</small>
               </button></div>
+              <TaskMenu name={task.name} disabled={busy || !!editor} actions={[
+                { label: 'Nhân bản', run: () => openDuplicate(task.name, task.groupId, task.subtasks ?? [], true) },
+              ]} />
           </li>})}</ul>}
       </div>
     </WaitingList>}
     {error && <div className="task-feedback"><span role="alert">{error}</span><button disabled={busy} onClick={() => { setEditor(undefined); setError(''); refresh() }}>Tải lại dữ liệu</button></div>}
     {records ? (
-      editor ? <TaskForm unscheduled={editor.unscheduled} key={editor.row ? editor.row.taskId + editor.row.origin : 'new'} date={date} groups={records.groups}
+      editor ? <TaskForm duplicate={editor.duplicate} unscheduled={editor.unscheduled} key={editor.row ? editor.row.taskId + editor.row.origin : 'new'} date={editor.duplicate ? today : date} groups={records.groups}
         groupId={filter} row={editor.row} busy={busy} save={save} cancel={() => setEditor(undefined)} /> : (
         <div className={calendar ? 'task-content task-content-month' : 'task-content'}>
           {calendar && <MonthCalendar date={date} today={today} counts={counts} busy={busy} select={setSelected} />}
