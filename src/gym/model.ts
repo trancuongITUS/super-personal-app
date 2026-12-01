@@ -6,14 +6,17 @@ export interface Plan { templates: Template[]; week: (string | null)[] }
 export type Field = 'kg' | 'rep'
 export interface Cell { slotId: string; index: number; field: Field }
 export interface Result { kg: number | null; rep: number | null }
+export type WorkoutOutcome = { kind: 'off'; reason: string } | { kind: 'completed' }
 export interface Workout extends Template {
   day: string
   results: Record<string, Result[]>
   cursor: Cell | null
+  outcome?: WorkoutOutcome
+  adjusted?: true
 }
 
 export type CalendarEntry =
-  | { kind: 'recorded' | 'planned'; workout: Workout }
+  | { kind: 'recorded' | 'planned' | WorkoutOutcome['kind']; workout: Workout }
   | { kind: 'no-history' | 'rest' | 'no-plan' }
 
 export function emptyPlan(): Plan { return { templates: [], week: Array(7).fill(null) } }
@@ -29,13 +32,18 @@ export function scheduled(plan: Plan, day: string): Workout | null {
 }
 
 export function calendarEntry(day: string, today: string, plan?: Plan, log?: Workout): CalendarEntry {
-  if (log && Object.values(log.results).some(sets => sets.some(set => set.kg !== null || set.rep !== null))) {
+  if (log?.outcome) return { kind: log.outcome.kind, workout: log }
+  if (log && (log.adjusted || Object.values(log.results).some(hasResults))) {
     return { kind: 'recorded', workout: log }
   }
   if (day < today) return { kind: 'no-history' }
   if (!plan) return { kind: 'no-plan' }
   const workout = scheduled(plan, day)
   return workout ? { kind: 'planned', workout } : { kind: 'rest' }
+}
+
+export function hasResults(sets: Result[]) {
+  return sets.some(set => set.kg !== null || set.rep !== null)
 }
 
 export function previous(logs: Workout[], today: Workout) {
