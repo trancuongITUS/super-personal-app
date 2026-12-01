@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import 'fake-indexeddb/auto'
 import { calendarEntry, emptyPlan, parseValue, previous, scheduled } from '../src/gym/model.ts'
 import type { Plan } from '../src/gym/model.ts'
-import { loadMonth, savePlan, writeCell } from '../src/gym/store.ts'
+import { finishWorkout, loadDay, loadMonth, removeExercise, savePlan, writeCell } from '../src/gym/store.ts'
 
 function schedule(): Plan {
   const plan = emptyPlan()
@@ -90,14 +90,17 @@ test('calendar prioritizes any recorded result, then past dates and the current 
   assert.equal(calendarEntry('2026-11-11', today).kind, 'no-plan')
 })
 
-test('month reads include both boundary dates and keep partial and cleared logs unchanged', async () => {
+test('month reads include both boundary dates and keep partial and cleared logs unchanged', async t => {
+  t.mock.timers.enable({ apis: ['Date'] })
   const plan = schedule()
   const today = '2026-12-02'
   const cell = { slotId: 'bench-a', index: 0, field: 'kg' } as const
   plan.week.fill('push')
   for (const day of ['2026-11-30', '2026-12-01', '2026-12-31', '2027-01-01']) {
+    t.mock.timers.setTime(new Date(day + 'T12:00:00').getTime())
     await writeCell(scheduled(plan, day)!, cell, 32.5)
   }
+  t.mock.timers.setTime(new Date('2026-12-31T12:00:00').getTime())
   await writeCell(scheduled(plan, '2026-12-31')!, cell, null)
   plan.templates[0].name = 'Push B'
   plan.templates[0].exercises[0].targets[0] = 10
@@ -136,4 +139,70 @@ test('month reads include both boundary dates and keep partial and cleared logs 
   } finally {
     db.close()
   }
+})
+
+test('removal saves an empty daily copy, keeps the weekly plan and rejects a stale slot write', async t => {
+  const day = '2027-02-01'
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(day + 'T12:00:00') })
+  const plan = schedule()
+  await savePlan(plan)
+  const initial = scheduled(plan, day)!
+  const first = await removeExercise(initial, 'bench-a', false)
+  assert.deepEqual(first.exercises.map(slot => slot.id), ['bench-b'])
+  assert.deepEqual(Object.keys(first.results), ['bench-b'])
+  const cell = { slotId: 'bench-b', index: 0, field: 'rep' } as const
+  await writeCell(initial, cell, 0)
+  await assert.rejects(removeExercise(first, 'bench-b', false), { code: 'confirm' })
+  assert.equal((await loadDay(day)).workout?.results['bench-b'][0].rep, 0)
+  const empty = await removeExercise(first, 'bench-b', true)
+  assert.deepEqual(empty.exercises, [])
+  assert.deepEqual(empty.results, {})
+  assert.equal(empty.cursor, null)
+  await assert.rejects(writeCell(initial, cell, 7), { code: 'missing' })
+  const saved = await loadDay(day)
+  assert.deepEqual(saved.workout, empty)
+  assert.deepEqual(saved.plan, plan)
+  assert.deepEqual(calendarEntry(day, day, plan, saved.workout!), { kind: 'recorded', workout: empty })
+  assert.equal((await loadDay('2027-02-08')).workout?.exercises.length, 2)
+})
+
+test('an old log can be completed with partial results, then refuses all stale mutations', async t => {
+  const day = '2027-02-08'
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(day + 'T23:59:59') })
+  const plan = schedule()
+  const initial = scheduled(plan, day)!
+  const cell = { slotId: 'bench-a', index: 0, field: 'kg' } as const
+  await writeCell(initial, cell, 0)
+  const legacy = (await loadDay(day)).workout!
+  assert.equal('outcome' in legacy, false)
+  await assert.rejects(finishWorkout(legacy, { kind: 'off', reason: 'Mệt' }), { code: 'results' })
+  const complete = finishWorkout(legacy, { kind: 'completed' })
+  const late = writeCell(legacy, cell, 40)
+  await assert.rejects(late, { code: 'closed' })
+  const final = await complete
+  assert.deepEqual(final.results['bench-a'][0], { kg: 0, rep: null })
+  assert.equal(final.cursor, null)
+  await assert.rejects(writeCell(legacy, cell), { code: 'closed' })
+  await assert.rejects(removeExercise(legacy, 'bench-a', true), { code: 'closed' })
+  await assert.rejects(finishWorkout(legacy, { kind: 'completed' }), { code: 'closed' })
+  await savePlan(emptyPlan())
+  assert.deepEqual((await loadDay(day)).workout, final)
+  assert.deepEqual(calendarEntry(day, '2027-02-09', undefined, final), { kind: 'completed', workout: final })
+})
+
+test('off trims the reason, appears on the calendar without sets and refuses yesterday’s writes', async t => {
+  const day = '2027-02-15'
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(day + 'T23:59:59') })
+  const plan = schedule()
+  const initial = scheduled(plan, day)!
+  await assert.rejects(finishWorkout(initial, { kind: 'off', reason: ' \n ' }), { code: 'reason' })
+  const off = await finishWorkout(initial, { kind: 'off', reason: '  Có việc bận  ' })
+  assert.deepEqual(off.outcome, { kind: 'off', reason: 'Có việc bận' })
+  assert.deepEqual(calendarEntry(day, '2027-02-16', undefined, off), { kind: 'off', workout: off })
+  assert.deepEqual((await loadDay(day)).workout, off)
+  t.mock.timers.tick(1000)
+  const yesterday = scheduled(plan, '2027-02-09')!
+  const cell = { slotId: 'bench-a', index: 0, field: 'rep' } as const
+  await assert.rejects(writeCell(yesterday, cell, 10), { code: 'day' })
+  await assert.rejects(finishWorkout(initial, { kind: 'completed' }), { code: 'day' })
 })

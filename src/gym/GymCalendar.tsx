@@ -7,12 +7,16 @@ import type { CalendarEntry } from './model'
 import { loadMonth } from './store'
 
 const labels: Record<CalendarEntry['kind'], string> = {
-  recorded: 'Đã ghi kết quả',
+  recorded: 'Đang ghi',
+  off: 'Nghỉ đột xuất',
+  completed: 'Đã hoàn thành',
   planned: 'Dự kiến',
   'no-history': 'Chưa có lịch sử tập cho ngày này',
   rest: 'Ngày nghỉ',
   'no-plan': 'Chưa có giáo án',
 }
+
+const markedKinds = ['recorded', 'completed', 'off', 'planned'] as const
 
 export default function GymCalendar({ today, revision }: { today: string; revision: number }) {
   const [date, setDate] = useState(localDay)
@@ -48,15 +52,14 @@ export default function GymCalendar({ today, revision }: { today: string; revisi
   return <div className="gym-month">
     <MonthCalendar date={date} select={select} renderDay={day => {
       const kind = entry(day)?.kind
-      const marked = kind === 'recorded' || kind === 'planned'
-      return <button key={day} aria-label={displayDay(day) + (marked ? ', ' + labels[kind] : '')}
+      const marked = markedKinds.some(mark => mark === kind)
+      return <button key={day} aria-label={displayDay(day) + (kind ? ', ' + labels[kind] : '')}
         aria-current={day === today ? 'date' : undefined} aria-pressed={day === date} onClick={() => select(day)}>
         {Number(day.slice(-2))}
         {marked && <span className="gym-calendar-dot" data-kind={kind} aria-hidden="true" />}
       </button>
     }} legend={<ul className="gym-calendar-legend">
-      <li><span className="gym-calendar-dot" data-kind="recorded" aria-hidden="true" />{labels.recorded}</li>
-      <li><span className="gym-calendar-dot" data-kind="planned" aria-hidden="true" />{labels.planned}</li>
+      {markedKinds.map(kind => <li key={kind}><span className="gym-calendar-dot" data-kind={kind} aria-hidden="true" />{labels[kind]}</li>)}
     </ul>} />
     <section className="ds-surface gym-calendar-detail" aria-labelledby="gym-calendar-date">
       <h2 className="ds-heading" id="gym-calendar-date"><time dateTime={date}>{displayDay(date)}</time></h2>
@@ -70,12 +73,14 @@ export default function GymCalendar({ today, revision }: { today: string; revisi
 function DayDetails({ entry }: { entry: CalendarEntry }) {
   if (!('workout' in entry)) return <p className="ds-muted">{labels[entry.kind]}</p>
   const { kind, workout } = entry
-  const recorded = kind === 'recorded'
+  const recorded = kind === 'recorded' || kind === 'completed'
   return <>
     <div className="gym-calendar-summary">
       <h3 className="ds-heading">{workout.name}</h3>
       <span className="ds-tag">{labels[kind]}</span>
     </div>
+    {workout.outcome?.kind === 'off' && <p className="gym-reason">{workout.outcome.reason}</p>}
+    {!workout.exercises.length && <p className="ds-muted">Buổi này không còn bài tập.</p>}
     <div className="gym-calendar-exercises">
       {workout.exercises.map(slot => {
         const name = catalog.find(exercise => exercise.id === slot.exerciseId)?.name ?? slot.exerciseId

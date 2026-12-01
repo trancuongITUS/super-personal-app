@@ -1,7 +1,7 @@
 import PageHeader from '../PageHeader'
 import { useEffect, useState } from 'react'
 import { displayDay, localDay } from '../tasks/schedule'
-import { loadDay } from './store'
+import { loadDay, watchWorkoutChanges } from './store'
 import type { Plan } from './model'
 import GymCalendar from './GymCalendar'
 import WeeklyPlan from './WeeklyPlan'
@@ -30,6 +30,9 @@ export default function GymPage() {
     showCalendar(false)
     edit(plan)
   }
+  useEffect(() => {
+    if (calendar) return watchWorkoutChanges(() => refresh(r => r + 1))
+  }, [calendar])
   useEffect(() => {
     document.title = 'Gym · Super Personal'
     let timer: number
@@ -72,7 +75,8 @@ export default function GymPage() {
       <h2 className="ds-heading">{data.workout?.name ?? 'Buổi tập hôm nay'}</h2>
       <time className="gym-date" dateTime={day}>{displayDay(day)}</time>
       {data.workout
-        ? <WorkoutTable key={day} workout={data.workout} prior={data.prior} onDayChange={() => setDay(localDay())} />
+        ? <WorkoutTable key={day} initial={data.workout} prior={data.prior}
+          onDayChange={() => setDay(localDay())} onClosed={refreshWorkout} />
         : <section className="ds-surface gym-empty">
           <span className="module-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="16" rx="3" /><path d="M7 3v4m10-4v4M3 10h18m-14 5h4" /></svg></span>
           <h3 className="ds-heading">{data.configured ? 'Hôm nay là ngày nghỉ' : 'Chưa có giáo án'}</h3>

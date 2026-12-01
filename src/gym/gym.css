@@ -50,6 +50,11 @@
 .gym input[aria-invalid="true"] { border-color: var(--color-danger-text); }
 .gym [role="alert"] { background: var(--color-danger-soft); color: var(--color-danger-text); padding: var(--space-3); border-radius: var(--radius-control); }
 .gym .gym-next { position: sticky; bottom: max(var(--space-2), env(safe-area-inset-bottom)); justify-self: end; }
+.gym-remove { margin-block-start: var(--space-3); }
+.gym .gym-outcome p { margin-block: var(--space-2) 0; overflow-wrap: anywhere; }
+.gym .gym-confirm { width: min(26rem, calc(100% - 2rem)); max-height: calc(100% - 2rem); overflow: auto; }
+.gym-confirm::backdrop { background: rgb(0 0 0 / .55); }
+.gym-reason { overflow-wrap: anywhere; }
 @media (min-width: 48rem) {
   .gym-columns { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
 }
@@ -72,6 +77,8 @@
   border-radius: var(--radius-pill);
 }
 .gym-calendar-dot[data-kind=recorded] { background: currentColor; }
+.gym-calendar-dot[data-kind=completed] { background: currentColor; border-radius: 0; }
+.gym-calendar-dot[data-kind=off] { border-radius: 0; transform: rotate(45deg); }
 .calendar-grid .gym-calendar-dot {
   position: absolute;
   inset-inline-start: calc(50% - var(--space-2) / 2);
