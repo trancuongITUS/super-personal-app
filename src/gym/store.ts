@@ -1,5 +1,5 @@
 import { bumpRevision, connect, notifyStore, result, transaction } from '../storage.ts'
-import { emptyPlan, hasResults, previous, scheduled } from './model.ts'
+import { calendarEntry, emptyPlan, hasResults, previous, scheduled } from './model.ts'
 import type { Cell, Plan, Workout, WorkoutOutcome } from './model.ts'
 import { localDay, monthBounds } from '../tasks/schedule.ts'
 
@@ -59,11 +59,11 @@ export async function loadDay(day: string) {
 
 export async function loadMonth(day: string) {
   const [first, last] = monthBounds(day)
-  return withStores(['gymPlan', 'gymLogs'], 'readonly', async tx => {
-    const [plan, logs]: [Plan | undefined, Workout[]] = await Promise.all([
-      result(tx.objectStore('gymPlan').get('week')), result(tx.objectStore('gymLogs').getAll(IDBKeyRange.bound(first, last))),
+  return withStores(['gymPlan', 'gymLogs', 'metadata'], 'readonly', async tx => {
+    const [plan, logs, generation]: [Plan | undefined, Workout[], number] = await Promise.all([
+      result(tx.objectStore('gymPlan').get('week')), result(tx.objectStore('gymLogs').getAll(IDBKeyRange.bound(first, last))), gymGeneration(tx),
     ])
-    return { plan, logs }
+    return { plan, logs, generation }
   })
 }
 
@@ -80,14 +80,25 @@ async function updateOpen(
   snapshot: Workout,
   update: (current: Workout, exists: boolean) => boolean | void,
   generation?: number,
-  notify = false,
+  actionScope?: 'today' | 'calendar',
 ) {
-  const { current, changed } = await withStores(['gymLogs', 'metadata'], 'readwrite', async tx => {
+  const stores = ['gymLogs', 'metadata']
+  if (actionScope === 'calendar') stores.push('gymPlan')
+  const { current, changed } = await withStores(stores, 'readwrite', async tx => {
     await checkGeneration(tx, generation)
     const store = tx.objectStore('gymLogs')
     const saved: Workout | undefined = await result(store.get(snapshot.day))
-    const current = saved ?? structuredClone(snapshot)
-    if (snapshot.day !== localDay()) throw new WorkoutConflict('day')
+    let current = saved ?? structuredClone(snapshot)
+    if (actionScope === 'calendar' && !saved?.outcome && !saved?.adjusted && !Object.values(saved?.results ?? {}).some(hasResults)) {
+      const plan: Plan | undefined = await result(tx.objectStore('gymPlan').get('week'))
+      const entry = calendarEntry(snapshot.day, localDay(), plan, saved)
+      if (entry.kind !== 'planned' || entry.workout.id !== snapshot.id ||
+          JSON.stringify(entry.workout.exercises) !== JSON.stringify(snapshot.exercises)) {
+        throw new WorkoutConflict('missing')
+      }
+      current = entry.workout
+    }
+    if (actionScope !== 'calendar' && snapshot.day !== localDay()) throw new WorkoutConflict('day')
     if (current.outcome) throw new WorkoutConflict('closed')
     if (current.id !== snapshot.id) throw new WorkoutConflict('missing')
     const changed = update(current, !!saved) !== false
@@ -98,7 +109,7 @@ async function updateOpen(
     return { current, changed }
   })
   if (changed) notifyStore()
-  if (notify) changes?.postMessage(current.day)
+  if (actionScope && changed) changes?.postMessage(current.day)
   return current
 }
 
@@ -112,7 +123,7 @@ export async function writeCell(snapshot: Workout, cell: Cell, value?: number | 
   }, generation)
 }
 
-export function removeExercise(snapshot: Workout, slotId: string, confirmed: boolean, generation?: number) {
+export function removeExercise(snapshot: Workout, slotId: string, confirmed: boolean, generation?: number, scope: 'today' | 'calendar' = 'today') {
   return updateOpen(snapshot, current => {
     const sets = current.results[slotId]
     if (!sets) throw new WorkoutConflict('missing')
@@ -121,10 +132,10 @@ export function removeExercise(snapshot: Workout, slotId: string, confirmed: boo
     delete current.results[slotId]
     if (current.cursor?.slotId === slotId) current.cursor = null
     current.adjusted = true
-  }, generation, true)
+  }, generation, scope)
 }
 
-export function finishWorkout(snapshot: Workout, outcome: WorkoutOutcome, generation?: number) {
+export function finishWorkout(snapshot: Workout, outcome: WorkoutOutcome, generation?: number, scope: 'today' | 'calendar' = 'today') {
   return updateOpen(snapshot, workout => {
     if (outcome.kind === 'off') {
       const reason = outcome.reason.trim()
@@ -135,5 +146,5 @@ export function finishWorkout(snapshot: Workout, outcome: WorkoutOutcome, genera
       workout.outcome = outcome
     }
     workout.cursor = null
-  }, generation, true)
+  }, generation, scope)
 }

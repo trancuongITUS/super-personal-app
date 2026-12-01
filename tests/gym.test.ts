@@ -263,3 +263,38 @@ test('off trims the reason, appears on the calendar without sets and refuses yes
   await assert.rejects(writeCell(yesterday, cell, 10), { code: 'day' })
   await assert.rejects(finishWorkout(initial, { kind: 'completed' }), { code: 'day' })
 })
+
+test('calendar actions persist on the selected day and preserve adjacent workouts', async t => {
+  const day = '2027-03-01'
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(day + 'T12:00:00') })
+  const plan = schedule()
+  await savePlan(plan)
+  const next = scheduled(plan, '2027-03-08')!
+  const { generation } = await loadMonth(day)
+  const adjusted = await removeExercise(next, 'bench-b', false, generation, 'calendar')
+  assert.equal(adjusted.exercises.length, 1)
+  await finishWorkout(adjusted, { kind: 'off', reason: 'Đi xa' }, generation, 'calendar')
+  const logs = (await loadMonth(day)).logs
+  assert.equal(logs.find(log => log.day === next.day)?.outcome?.kind, 'off')
+  assert.equal((await loadDay(day)).workout?.exercises.length, 2)
+  await assert.rejects(removeExercise(next, 'bench-a', true, generation, 'calendar'), { code: 'closed' })
+  const first = scheduled(plan, day)!
+  await writeCell(first, { slotId: 'bench-a', index: 0, field: 'rep' }, 8)
+  t.mock.timers.tick(86400000)
+  await assert.rejects(removeExercise(first, 'bench-a', false, generation, 'calendar'), { code: 'confirm' })
+  await assert.rejects(finishWorkout(first, { kind: 'off', reason: 'Nghỉ' }, generation, 'calendar'), { code: 'results' })
+  const done = await finishWorkout(first, { kind: 'completed' }, generation, 'calendar')
+  assert.equal(done.results['bench-a'][0].rep, 8)
+  assert.deepEqual((await loadDay(day)).workout, done)
+})
+
+test('calendar rejects a stale preview when another tab changes the weekly plan', async t => {
+  const day = '2027-04-05'
+  t.mock.timers.enable({ apis: ['Date'], now: new Date(day + 'T12:00:00') })
+  const plan = schedule()
+  await savePlan(plan)
+  const preview = scheduled(plan, day)!
+  await savePlan(emptyPlan())
+  await assert.rejects(finishWorkout(preview, { kind: 'completed' }, undefined, 'calendar'), { code: 'missing' })
+  assert.equal((await loadDay(day)).workout, null)
+})
