@@ -6,7 +6,7 @@ Trong **Công việc**, mở thẻ **Việc lớn** để ghi tên và nhóm khi
 
 Bấm tên công việc để mở **Chi tiết công việc**. Với việc một lần và Việc lớn, nhập tên việc con rồi nhấn Enter để thêm vào checklist. Khi mọi mục đã xong, bạn cần tick ô của việc cha để xác nhận hoàn thành. Thêm mục mới hoặc bỏ tick một mục sẽ mở lại cha. Việc quá hạn vẫn hiện trong **Còn từ hôm trước** cho đến khi cha được tick. Dùng menu **⋮** ở dòng đã xếp lịch để sửa hoặc xoá riêng lượt đó.
 
-Mở **Gym → Giáo án tuần** để soạn buổi tập, đặt rep mục tiêu cho từng set và gán buổi cho từng ngày. Trong **Hôm nay**, nhập kg và rep bên cạnh kết quả lần gần nhất tập cùng buổi. Nhật ký tự lưu trên thiết bị bằng IndexedDB riêng. Tệp sao lưu Công việc chỉ chứa dữ liệu Công việc.
+Mở **Gym → Giáo án tuần** để soạn buổi tập, đặt rep mục tiêu cho từng set và gán buổi cho từng ngày. Trong **Hôm nay**, nhập kg và rep bên cạnh kết quả lần gần nhất tập cùng buổi. Trong **Lịch tháng**, chọn ngày để xem kết quả đã ghi (chấm đặc) hoặc giáo án dự kiến (chấm rỗng). Kết quả đã ghi giữ tên buổi, bài tập và mục tiêu tại thời điểm ghi. Nhật ký tự lưu trên thiết bị bằng IndexedDB riêng. Tệp sao lưu Công việc chỉ chứa dữ liệu Công việc.
 
 Mở **Cài đặt** từ Welcome hoặc Công việc để chọn giao diện, xem phiên bản và xuất công việc ra tệp JSON. Bản sao JSON v3 lưu cả việc đã xếp lịch, Việc lớn, thứ tự và dấu tick của từng việc con. Ứng dụng đọc được cả bản v1 và v2 với checklist ban đầu rỗng. Khi nhập tệp, kiểm tra số lượng từng loại ở bước xem trước. Khôi phục bản v1 sẽ đưa thẻ Việc lớn về rỗng. Xác nhận sẽ thay thế toàn bộ công việc trên thiết bị. Giao diện và mốc xuất gần nhất được lưu riêng trên mỗi thiết bị.
 

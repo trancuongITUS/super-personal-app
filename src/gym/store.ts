@@ -1,5 +1,6 @@
 import { emptyPlan, previous, scheduled } from './model.ts'
 import type { Cell, Plan, Workout } from './model.ts'
+import { monthBounds } from '../tasks/schedule.ts'
 
 let connection: Promise<IDBDatabase> | undefined
 function open() {
@@ -37,6 +38,15 @@ export async function loadDay(day: string) {
   const logs = logsRead.result as Workout[]
   const workout = logs.find(log => log.day === day) ?? scheduled(plan, day)
   return { plan, configured: !!saved, workout, prior: workout && previous(logs, workout) }
+}
+
+export async function loadMonth(day: string) {
+  const [first, last] = monthBounds(day)
+  const tx = (await open()).transaction(['plan', 'logs'], 'readonly')
+  const planRead = tx.objectStore('plan').get('week')
+  const logsRead = tx.objectStore('logs').getAll(IDBKeyRange.bound(first, last))
+  await committed(tx)
+  return { plan: planRead.result as Plan | undefined, logs: logsRead.result as Workout[] }
 }
 
 export async function savePlan(plan: Plan) {
