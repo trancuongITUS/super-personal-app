@@ -4,7 +4,9 @@ import type { Mutation } from './store'
 
 const weekdays = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy']
 type Cycle = Rule['kind'] | 'workdays'
+export interface DuplicateSource { name: string; groupId: string; checklist: string[] }
 interface Props {
+  duplicate?: DuplicateSource
   date: string
   groups: Group[]
   groupId: string
@@ -14,17 +16,17 @@ interface Props {
   save: (mutation: Mutation) => void
   cancel: () => void
 }
-export default function TaskForm({ date, groups, groupId, row, unscheduled, busy, save, cancel }: Props) {
-  const [name, setName] = useState(row?.name ?? '')
+export default function TaskForm({ date, groups, groupId, row, duplicate, unscheduled, busy, save, cancel }: Props) {
+  const [name, setName] = useState(row?.name ?? duplicate?.name ?? '')
   const [day, setDay] = useState(row?.date ?? date)
-  const [group, setGroup] = useState(row?.groupId || groupId || groups[0]?.id || '')
+  const [group, setGroup] = useState(row?.groupId || duplicate?.groupId || groupId || groups[0]?.id || '')
   const [newGroup, setNewGroup] = useState('')
   const [kind, setKind] = useState<Cycle>('once')
   const [days, setDays] = useState<number[]>([])
   const [weekday, setWeekday] = useState(civil(date).getUTCDay())
   const [monthDay, setMonthDay] = useState(civil(date).getUTCDate())
   const [validation, setValidation] = useState('')
-  const title = row ? 'Sửa lượt công việc' : unscheduled ? 'Thêm việc lớn' : 'Thêm công việc'
+  const title = duplicate ? 'Nhân bản công việc' : row ? 'Sửa lượt công việc' : unscheduled ? 'Thêm việc lớn' : 'Thêm công việc'
   function submit(event: FormEvent) {
     event.preventDefault()
     if (!name.trim()) return setValidation('Hãy nhập tên công việc.')
@@ -40,7 +42,9 @@ export default function TaskForm({ date, groups, groupId, row, unscheduled, busy
       } })
     } else {
       const id = newTaskId()
-      const task = { id, name: name.trim(), groupId: selected }
+      const task = { id, name: name.trim(), groupId: selected,
+        ...(duplicate && { subtasks: duplicate.checklist.map(name => ({ id: newTaskId(), name, done: false })) }),
+      }
       if (unscheduled) return save({ group: added, unscheduled: task })
       let rule: Rule
       switch (kind) {
@@ -62,7 +66,10 @@ export default function TaskForm({ date, groups, groupId, row, unscheduled, busy
         {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}<option value="">Tạo nhóm mới</option>
       </select></label>
       {!group && <label className="task-field-wide">Tên nhóm mới<input required value={newGroup} onChange={e => setNewGroup(e.target.value)} /></label>}
-      {!row && !unscheduled && <>
+      {duplicate && duplicate.checklist.length > 0 && <div className="task-field-wide">
+        <strong>Việc con</strong><ul>{duplicate.checklist.map((name, index) => <li key={index}>{name}</li>)}</ul>
+      </div>}
+      {!row && !duplicate && !unscheduled && <>
         <label>Chu kỳ<select className="ds-select" value={kind} onChange={e => setKind(e.target.value as Cycle)}>
           <option value="once">Một lần</option><option value="daily">Hằng ngày</option>
           <option value="workdays">Ngày làm việc (Thứ Hai–Thứ Sáu)</option>
