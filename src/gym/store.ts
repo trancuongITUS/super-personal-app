@@ -1,3 +1,4 @@
+import { bumpRevision, connect, notifyStore, result, transaction } from '../storage.ts'
 import { emptyPlan, hasResults, previous, scheduled } from './model.ts'
 import type { Cell, Plan, Workout, WorkoutOutcome } from './model.ts'
 import { localDay, monthBounds } from '../tasks/schedule.ts'
@@ -29,97 +30,89 @@ export class WorkoutConflict extends Error {
   }
 }
 
-let connection: Promise<IDBDatabase> | undefined
-function open() {
-  if (!connection) connection = new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open('personal-gym', 1)
-    request.onupgradeneeded = () => {
-      request.result.createObjectStore('plan')
-      request.result.createObjectStore('logs', { keyPath: 'day' })
-    }
-    request.onsuccess = () => {
-      const db = request.result
-      db.onclose = () => { connection = undefined }
-      db.onversionchange = () => { db.close(); connection = undefined }
-      resolve(db)
-    }
-    request.onerror = () => reject(request.error)
-  }).catch(error => { connection = undefined; throw error })
-  return connection
+async function withStores<T>(stores: string[], mode: IDBTransactionMode, action: (tx: IDBTransaction) => Promise<T>) {
+  const db = await connect()
+  try { return await transaction(db, stores, mode, action) }
+  finally { db.close() }
 }
 
-function committed(tx: IDBTransaction) {
-  return new Promise<void>((resolve, reject) => {
-    tx.oncomplete = () => resolve()
-    tx.onabort = () => reject(tx.error ?? new Error('Giao dịch bị hủy'))
-  })
+async function gymGeneration(tx: IDBTransaction): Promise<number> {
+  return await result(tx.objectStore('metadata').get('gymGeneration')) ?? 0
+}
+
+async function checkGeneration(tx: IDBTransaction, expected?: number) {
+  if (expected !== undefined && expected !== await gymGeneration(tx)) {
+    throw new Error('Dữ liệu Gym đã được khôi phục. Hãy mở lại buổi tập.')
+  }
 }
 
 export async function loadDay(day: string) {
-  const tx = (await open()).transaction(['plan', 'logs'])
-  const planRead = tx.objectStore('plan').get('week')
-  const logsRead = tx.objectStore('logs').getAll()
-  await committed(tx)
-  const saved = planRead.result as Plan | undefined
-  const plan = saved ?? emptyPlan()
-  const logs = logsRead.result as Workout[]
-  const workout = logs.find(log => log.day === day) ?? scheduled(plan, day)
-  return { plan, configured: !!saved, workout, prior: workout && previous(logs, workout) }
+  return withStores(['gymPlan', 'gymLogs', 'metadata'], 'readonly', async tx => {
+    const [saved, logs, generation]: [Plan | undefined, Workout[], number] = await Promise.all([
+      result(tx.objectStore('gymPlan').get('week')), result(tx.objectStore('gymLogs').getAll()), gymGeneration(tx),
+    ])
+    const plan = saved ?? emptyPlan()
+    const workout = logs.find(log => log.day === day) ?? scheduled(plan, day)
+    return { plan, configured: !!saved, workout, prior: workout && previous(logs, workout), generation }
+  })
 }
 
 export async function loadMonth(day: string) {
   const [first, last] = monthBounds(day)
-  const tx = (await open()).transaction(['plan', 'logs'], 'readonly')
-  const planRead = tx.objectStore('plan').get('week')
-  const logsRead = tx.objectStore('logs').getAll(IDBKeyRange.bound(first, last))
-  await committed(tx)
-  return { plan: planRead.result as Plan | undefined, logs: logsRead.result as Workout[] }
+  return withStores(['gymPlan', 'gymLogs'], 'readonly', async tx => {
+    const [plan, logs]: [Plan | undefined, Workout[]] = await Promise.all([
+      result(tx.objectStore('gymPlan').get('week')), result(tx.objectStore('gymLogs').getAll(IDBKeyRange.bound(first, last))),
+    ])
+    return { plan, logs }
+  })
 }
 
-export async function savePlan(plan: Plan) {
-  const tx = (await open()).transaction('plan', 'readwrite')
-  tx.objectStore('plan').put(plan, 'week')
-  await committed(tx)
+export async function savePlan(plan: Plan, generation?: number) {
+  await withStores(['gymPlan', 'metadata'], 'readwrite', async tx => {
+    await checkGeneration(tx, generation)
+    tx.objectStore('gymPlan').put(plan, 'week')
+    await bumpRevision(tx)
+  })
+  notifyStore()
 }
 
 async function updateOpen(
   snapshot: Workout,
   update: (current: Workout, exists: boolean) => boolean | void,
+  generation?: number,
   notify = false,
 ) {
-  const tx = (await open()).transaction('logs', 'readwrite')
-  const store = tx.objectStore('logs')
-  const read = store.get(snapshot.day)
-  let current!: Workout
-  let failure: unknown
-  read.onsuccess = () => {
-    current = read.result ?? structuredClone(snapshot)
-    try {
-      if (snapshot.day !== localDay()) throw new WorkoutConflict('day')
-      if (current.outcome) throw new WorkoutConflict('closed')
-      if (current.id !== snapshot.id) throw new WorkoutConflict('missing')
-      if (update(current, !!read.result) !== false) store.put(current)
-    } catch (error) {
-      failure = error
-      tx.abort()
+  const { current, changed } = await withStores(['gymLogs', 'metadata'], 'readwrite', async tx => {
+    await checkGeneration(tx, generation)
+    const store = tx.objectStore('gymLogs')
+    const saved: Workout | undefined = await result(store.get(snapshot.day))
+    const current = saved ?? structuredClone(snapshot)
+    if (snapshot.day !== localDay()) throw new WorkoutConflict('day')
+    if (current.outcome) throw new WorkoutConflict('closed')
+    if (current.id !== snapshot.id) throw new WorkoutConflict('missing')
+    const changed = update(current, !!saved) !== false
+    if (changed) {
+      store.put(current)
+      await bumpRevision(tx)
     }
-  }
-  try { await committed(tx) } catch (error) { throw failure ?? error }
+    return { current, changed }
+  })
+  if (changed) notifyStore()
   if (notify) changes?.postMessage(current.day)
   return current
 }
 
-export async function writeCell(snapshot: Workout, cell: Cell, value?: number | null) {
+export async function writeCell(snapshot: Workout, cell: Cell, value?: number | null, generation?: number) {
   await updateOpen(snapshot, (current, exists) => {
     const set = current.results[cell.slotId]?.[cell.index]
     if (!set) throw new WorkoutConflict('missing')
     if (!exists && value === undefined) return false
     if (value !== undefined) set[cell.field] = value
     current.cursor = cell
-  })
+  }, generation)
 }
 
-export function removeExercise(snapshot: Workout, slotId: string, confirmed: boolean) {
+export function removeExercise(snapshot: Workout, slotId: string, confirmed: boolean, generation?: number) {
   return updateOpen(snapshot, current => {
     const sets = current.results[slotId]
     if (!sets) throw new WorkoutConflict('missing')
@@ -128,10 +121,10 @@ export function removeExercise(snapshot: Workout, slotId: string, confirmed: boo
     delete current.results[slotId]
     if (current.cursor?.slotId === slotId) current.cursor = null
     current.adjusted = true
-  }, true)
+  }, generation, true)
 }
 
-export function finishWorkout(snapshot: Workout, outcome: WorkoutOutcome) {
+export function finishWorkout(snapshot: Workout, outcome: WorkoutOutcome, generation?: number) {
   return updateOpen(snapshot, workout => {
     if (outcome.kind === 'off') {
       const reason = outcome.reason.trim()
@@ -142,5 +135,5 @@ export function finishWorkout(snapshot: Workout, outcome: WorkoutOutcome) {
       workout.outcome = outcome
     }
     workout.cursor = null
-  }, true)
+  }, generation, true)
 }

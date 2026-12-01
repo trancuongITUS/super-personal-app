@@ -1,19 +1,24 @@
 import { occurrences, type Change, type Records, type Rule, type Subtask, type Task } from '../tasks/schedule.ts'
+import { hasResults, type Plan, type Template, type Workout, type Result } from '../gym/model.ts'
+
+export interface GymBackup { plan: Plan | null; logs: Workout[] }
 
 const appId = 'super-personal-app'
-export interface Backup {
+interface BackupHeader {
   appId: typeof appId
-  schemaVersion: 1 | 2 | 3
   appVersion: string
   exportedAt: string
   records: Records
 }
 
-export function createBackup(records: Records, appVersion: string, now = new Date()): Backup {
+type CurrentBackup = BackupHeader & { schemaVersion: 4; gym: GymBackup }
+export type Backup = CurrentBackup | (BackupHeader & { schemaVersion: 1 | 2 | 3; gym?: undefined })
+
+export function createBackup(records: Records, appVersion: string, gym: GymBackup, now = new Date()): CurrentBackup {
   const tasks = records.tasks.map(({ subtasks = [], ...task }) =>
     task.rule.kind === 'once' ? { ...task, subtasks } : task)
   const unscheduledTasks = records.unscheduledTasks.map(({ id, name, groupId, subtasks = [] }) => ({ id, name, groupId, subtasks }))
-  return { appId, schemaVersion: 3, exportedAt: now.toISOString(), appVersion, records: { ...records, tasks, unscheduledTasks } }
+  return { appId, schemaVersion: 4, gym, exportedAt: now.toISOString(), appVersion, records: { ...records, tasks, unscheduledTasks } }
 }
 
 function requireValid(condition: unknown, message: string): asserts condition {
@@ -89,7 +94,7 @@ function parseRecords(value: unknown, version: Backup['schemaVersion']): Records
     const t = object(entry)
     const task: Task = { id: string(t.id), name: string(t.name), groupId: groupId(t.groupId), start: day(t.start), rule: parseRule(t.rule) }
     if (task.rule.kind === 'once') task.subtasks = parseSubtasks(t.subtasks, version)
-    else if (version === 3 && 'subtasks' in t) {
+    else if (version >= 3 && 'subtasks' in t) {
       requireValid(Array.isArray(t.subtasks) && !t.subtasks.length, 'Công việc lặp không thể có việc con.')
     }
     return task
@@ -137,15 +142,103 @@ function parseRecords(value: unknown, version: Backup['schemaVersion']): Records
   return { groups, tasks, changes, unscheduledTasks }
 }
 
+function unique(values: string[], message: string) {
+  const ids = new Set(values)
+  requireValid(ids.size === values.length, message)
+  return ids
+}
+
+function parseTemplate(value: unknown): Template {
+  const row = object(value)
+  requireValid(Array.isArray(row.exercises), 'Thiếu danh sách bài tập.')
+  const exercises = row.exercises.map(entry => {
+    const slot = object(entry)
+    requireValid(Array.isArray(slot.targets) && slot.targets.length > 0, 'Mỗi bài tập cần có ít nhất một set.')
+    const targets = slot.targets.map((n: unknown) => {
+      requireValid(typeof n === 'number' && Number.isSafeInteger(n) && n > 0, 'Số rep mục tiêu không hợp lệ.')
+      return n
+    })
+    return { id: string(slot.id), exerciseId: string(slot.exerciseId), targets }
+  })
+  unique(exercises.map(e => e.id), 'Mã bài trong buổi tập bị trùng.')
+  return { id: string(row.id), name: string(row.name), exercises }
+}
+
+function parsePlan(value: unknown): Plan {
+  const row = object(value)
+  requireValid(Array.isArray(row.templates) && Array.isArray(row.week) && row.week.length === 7, 'Giáo án tuần không hợp lệ.')
+  const templates = row.templates.map(parseTemplate)
+  const ids = unique(templates.map(t => t.id), 'Mã buổi trong giáo án bị trùng.')
+  const week = row.week.map((id: unknown) => {
+    requireValid(id === null || (typeof id === 'string' && ids.has(id)), 'Lịch tuần tham chiếu buổi tập không tồn tại.')
+    return id
+  })
+  return { templates, week }
+}
+
+function parseResult(value: unknown): Result {
+  const { kg, rep } = object(value)
+  requireValid(kg === null || (typeof kg === 'number' && Number.isFinite(kg) && kg >= 0), 'Số kg đã tập không hợp lệ.')
+  requireValid(rep === null || (typeof rep === 'number' && Number.isSafeInteger(rep) && rep >= 0), 'Số rep đã tập không hợp lệ.')
+  return { kg, rep }
+}
+
+function parseWorkout(value: unknown): Workout {
+  const row = object(value)
+  const template = parseTemplate(row)
+  const raw = object(row.results)
+  requireValid(Object.keys(raw).length === template.exercises.length, 'Danh sách kết quả không khớp với buổi tập.')
+  const results: Workout['results'] = Object.fromEntries(template.exercises.map(slot => {
+    const sets = raw[slot.id]
+    requireValid(Object.hasOwn(raw, slot.id) && Array.isArray(sets) && sets.length === slot.targets.length, 'Số set không khớp với bài tập.')
+    return [slot.id, sets.map(parseResult)]
+  }))
+  const workout: Workout = { ...template, day: day(row.day), results, cursor: null }
+  if (row.cursor !== null) {
+    const { slotId, field, index } = object(row.cursor)
+    requireValid(typeof slotId === 'string' && Object.hasOwn(results, slotId) &&
+      typeof index === 'number' && Number.isSafeInteger(index) && index >= 0 && index < results[slotId].length &&
+      (field === 'kg' || field === 'rep'), 'Ô đang nhập không thuộc buổi tập.')
+    workout.cursor = { slotId, field, index }
+  }
+  if ('adjusted' in row) {
+    requireValid(row.adjusted === true, 'Trạng thái điều chỉnh buổi tập không hợp lệ.')
+    workout.adjusted = true
+  }
+  if ('outcome' in row) {
+    const outcome = object(row.outcome)
+    requireValid(workout.cursor === null, 'Buổi tập đã chốt còn ô đang nhập.')
+    if (outcome.kind === 'off') {
+      requireValid(!Object.values(workout.results).some(hasResults), 'Ngày nghỉ còn số liệu tập.')
+      workout.outcome = { kind: 'off', reason: string(outcome.reason) }
+    } else {
+      requireValid(outcome.kind === 'completed', 'Trạng thái buổi tập không hợp lệ.')
+      workout.outcome = { kind: 'completed' }
+    }
+  }
+  return workout
+}
+
+function parseGym(value: unknown): GymBackup {
+  const row = object(value)
+  requireValid(Array.isArray(row.logs), 'Thiếu nhật ký Gym.')
+  const logs = row.logs.map(parseWorkout)
+  unique(logs.map(log => log.day), 'Ngày trong nhật ký Gym bị trùng.')
+  return { plan: row.plan === null ? null : parsePlan(row.plan), logs }
+}
+
 export function parseBackup(text: string): Backup {
   let json: unknown
   try { json = JSON.parse(text) } catch { throw new Error('Tệp JSON không đọc được.') }
   const raw = object(json)
   requireValid(raw.appId === appId, 'Tệp không thuộc ứng dụng này.')
-  requireValid(raw.schemaVersion === 1 || raw.schemaVersion === 2 || raw.schemaVersion === 3, 'Phiên bản định dạng bản sao chưa được hỗ trợ.')
+  requireValid(raw.schemaVersion === 1 || raw.schemaVersion === 2 || raw.schemaVersion === 3 || raw.schemaVersion === 4, 'Phiên bản định dạng bản sao chưa được hỗ trợ.')
   const exportedAt = raw.exportedAt
   requireValid(typeof exportedAt === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/.test(exportedAt), 'Thời điểm xuất không hợp lệ.')
   const timestamp = new Date(exportedAt)
   requireValid(Number.isFinite(timestamp.getTime()) && timestamp.toISOString().slice(0, 19) === exportedAt.slice(0, 19), 'Thời điểm xuất không hợp lệ.')
-  return { appId, schemaVersion: raw.schemaVersion, exportedAt, appVersion: string(raw.appVersion), records: parseRecords(raw.records, raw.schemaVersion) }
+  const header = { appId, exportedAt, appVersion: string(raw.appVersion), records: parseRecords(raw.records, raw.schemaVersion) } as const
+  return raw.schemaVersion === 4
+    ? { ...header, schemaVersion: 4, gym: parseGym(raw.gym) }
+    : { ...header, schemaVersion: raw.schemaVersion }
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { readBackupStatus, readSnapshot, recordExport, restoreRecords, subscribeStore } from '../tasks/store'
+import { readBackupStatus, readBackupSnapshot, recordExport, restoreRecords, subscribeStore } from '../tasks/store'
 import { createBackup, parseBackup, type Backup } from './backup'
 
 type BackupStatus = Awaited<ReturnType<typeof readBackupStatus>>
@@ -65,8 +65,8 @@ export default function BackupPanel({ appVersion }: { appVersion: string }) {
     setMessage('Đã giao tệp sao lưu cho trình duyệt.')
   }
   async function startExport() {
-    const { records, revision } = await readSnapshot()
-    const backup = createBackup(records, appVersion)
+    const { records, gym, revision } = await readBackupSnapshot()
+    const backup = createBackup(records, appVersion, gym)
     const file = new File([JSON.stringify(backup, null, 2)], 'super-personal-' + backup.exportedAt.replace(/:/g, '-') + '.json', { type: 'application/json' })
     if (navigator.canShare?.({ files: [file] })) prepare({ file, revision })
     else await deliver({ file, revision }, false)
@@ -81,11 +81,11 @@ export default function BackupPanel({ appVersion }: { appVersion: string }) {
   }
   async function confirmRestore() {
     if (!preview) return
-    try { await restoreRecords(preview.backup.records, preview.revision) }
+    try { await restoreRecords(preview.backup.records, preview.revision, preview.backup.gym) }
     catch (err) { setPreview(undefined); throw err }
     setPreview(undefined)
     prepare(undefined)
-    setMessage('Đã khôi phục dữ liệu công việc.')
+    setMessage(preview.backup.gym ? 'Đã khôi phục công việc và Gym.' : 'Đã khôi phục dữ liệu công việc.')
   }
 
   return <section className="ds-surface"><h2 className="ds-heading">Sao lưu và khôi phục</h2>
@@ -108,7 +108,8 @@ export default function BackupPanel({ appVersion }: { appVersion: string }) {
     {preview && <div className="restore-preview">
       <h3>Xem trước bản sao</h3>
       <p>Tạo lúc {localTime(preview.backup.exportedAt)}<br/>{preview.backup.records.groups.length} nhóm · {preview.backup.records.tasks.length} việc đã xếp lịch · {preview.backup.records.unscheduledTasks.length} việc chưa xếp lịch · {preview.subtaskCount} việc con</p>
-      <p>Dữ liệu công việc trên thiết bị sẽ được thay thế.{!preview.backup.records.tasks.length && !preview.backup.records.unscheduledTasks.length && ' Danh sách công việc sẽ trống.'}</p>
+      {preview.backup.gym && <p>{preview.backup.gym.plan ? `${preview.backup.gym.plan.templates.length} buổi mẫu trong giáo án tuần` : 'Chưa có giáo án tuần'} · {preview.backup.gym.logs.length} buổi trong nhật ký Gym</p>}
+      <p>{preview.backup.gym ? 'Công việc, giáo án và nhật ký Gym trên thiết bị sẽ được thay thế.' : 'Bản sao cũ chỉ thay thế công việc. Dữ liệu Gym trên thiết bị được giữ lại.'}{!preview.backup.records.tasks.length && !preview.backup.records.unscheduledTasks.length && ' Danh sách công việc sẽ trống.'}</p>
       <div className="settings-actions"><button disabled={busy} onClick={() => { setPreview(undefined); setMessage('Đã hủy khôi phục.') }}>Hủy</button>
         <button className="replace-button" disabled={busy} onClick={() => run(confirmRestore)}>Thay thế dữ liệu hiện tại</button></div>
     </div>}

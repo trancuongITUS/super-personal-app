@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import 'fake-indexeddb/auto'
+import { connect, result, transaction } from '../src/storage.ts'
 import { attendanceStatus, calendarEntry, emptyPlan, parseValue, previous, scheduled } from '../src/gym/model.ts'
 import type { Plan } from '../src/gym/model.ts'
 import { finishWorkout, loadDay, loadMonth, removeExercise, savePlan, writeCell } from '../src/gym/store.ts'
@@ -108,6 +109,44 @@ test('attendance prioritizes saved outcomes and results over the current weekly 
   assert.equal(attendanceStatus(monday, plan, log), 'unmarked')
 })
 
+test('first access migrates a legacy gym once, preserves its logs and fences older writers', async () => {
+  const plan = schedule()
+  const day = '2025-12-01'
+  const workout = scheduled(plan, day)!
+  workout.results['bench-a'][0] = { kg: 0, rep: 10 }
+  const opening = indexedDB.open('personal-gym', 1)
+  opening.onupgradeneeded = () => {
+    opening.result.createObjectStore('plan')
+    opening.result.createObjectStore('logs', { keyPath: 'day' })
+  }
+  const old = await result(opening)
+  old.onversionchange = () => old.close()
+  await transaction(old, ['plan', 'logs'], 'readwrite', async tx => {
+    tx.objectStore('plan').add(plan, 'week')
+    tx.objectStore('logs').add(workout)
+  })
+  const [first, second] = await Promise.all([loadDay(day), loadDay(day)])
+  for (const snapshot of [first, second]) {
+    assert.deepEqual(snapshot.workout, workout)
+    assert.deepEqual(snapshot.plan, plan)
+  }
+  await assert.rejects(result(indexedDB.open('personal-gym', 1)), { name: 'VersionError' })
+
+  const db = await connect()
+  try {
+    await transaction(db, ['gymPlan', 'gymLogs', 'metadata'], 'readwrite', async tx => {
+      assert.equal((await result(tx.objectStore('metadata').get('state'))).revision, 1)
+      tx.objectStore('gymPlan').clear()
+      tx.objectStore('gymLogs').clear()
+      tx.objectStore('metadata').put(first.generation + 1, 'gymGeneration')
+    })
+  } finally { db.close() }
+  assert.equal((await loadDay(day)).configured, false)
+  assert.deepEqual((await loadMonth(day)).logs, [])
+  await assert.rejects(savePlan(plan, first.generation), /khôi phục/)
+  await assert.rejects(writeCell(workout, { slotId: 'bench-a', index: 0, field: 'rep' }, 5, first.generation), /khôi phục/)
+})
+
 test('month reads include both boundary dates and keep partial and cleared logs unchanged', async t => {
   t.mock.timers.enable({ apis: ['Date'] })
   const plan = schedule()
@@ -126,12 +165,12 @@ test('month reads include both boundary dates and keep partial and cleared logs 
   await savePlan(plan)
 
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open('personal-gym')
+    const request = indexedDB.open('super-personal-tasks')
     request.onsuccess = () => resolve(request.result)
     request.onerror = () => reject(request.error)
   })
   const snapshot = () => new Promise((resolve, reject) => {
-    const request = db.transaction('logs').objectStore('logs').getAll()
+    const request = db.transaction('gymLogs').objectStore('gymLogs').getAll()
     request.onsuccess = () => resolve(request.result)
     request.onerror = () => reject(request.error)
   })

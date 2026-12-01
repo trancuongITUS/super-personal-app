@@ -1,3 +1,4 @@
+import { subscribeGymRestore } from '../storage'
 import PageHeader from '../PageHeader'
 import { useEffect, useState } from 'react'
 import { displayDay, localDay } from '../tasks/schedule'
@@ -10,7 +11,7 @@ import './gym.css'
 
 export default function GymPage() {
   const [day, setDay] = useState(localDay)
-  const [editor, edit] = useState<Plan | null>(null)
+  const [editor, edit] = useState<{ plan: Plan; generation: number } | null>(null)
   const [calendar, showCalendar] = useState(false)
   const [revision, refresh] = useState(0)
   const [loaded, setLoaded] = useState<{
@@ -26,10 +27,11 @@ export default function GymPage() {
     showCalendar(false)
     refreshWorkout()
   }
-  function weekly(plan: Plan) {
+  function weekly(plan: Plan, generation: number) {
     showCalendar(false)
-    edit(plan)
+    edit({ plan, generation })
   }
+  useEffect(() => subscribeGymRestore(refreshWorkout), [])
   useEffect(() => {
     if (calendar) return watchWorkoutChanges(() => refresh(r => r + 1))
   }, [calendar])
@@ -65,7 +67,7 @@ export default function GymPage() {
   if (calendar) {
     content = <GymCalendar today={day} revision={revision} />
   } else if (editor) {
-    content = <WeeklyPlan initial={editor} onSaved={refreshWorkout} />
+    content = <WeeklyPlan initial={editor.plan} generation={editor.generation} onSaved={refreshWorkout} />
   } else if (!current) {
     content = <p role="status" className="ds-muted">Đang tải buổi tập…</p>
   } else if (!data) {
@@ -75,13 +77,13 @@ export default function GymPage() {
       <h2 className="ds-heading">{data.workout?.name ?? 'Buổi tập hôm nay'}</h2>
       <time className="gym-date" dateTime={day}>{displayDay(day)}</time>
       {data.workout
-        ? <WorkoutTable key={day} initial={data.workout} prior={data.prior}
+        ? <WorkoutTable key={day} generation={data.generation} initial={data.workout} prior={data.prior}
           onDayChange={() => setDay(localDay())} onClosed={refreshWorkout} />
         : <section className="ds-surface gym-empty">
           <span className="module-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="16" rx="3" /><path d="M7 3v4m10-4v4M3 10h18m-14 5h4" /></svg></span>
           <h3 className="ds-heading">{data.configured ? 'Hôm nay là ngày nghỉ' : 'Chưa có giáo án'}</h3>
           <p className="ds-muted">{data.configured ? 'Lịch tuần của bạn để trống hôm nay.' : 'Tạo buổi tập và chọn ngày trong tuần để bắt đầu ghi set.'}</p>
-          <button className="ds-primary" onClick={() => weekly(data.plan)}>{data.configured ? 'Xem lịch tuần' : 'Soạn giáo án tuần'}</button>
+          <button className="ds-primary" onClick={() => weekly(data.plan, data.generation)}>{data.configured ? 'Xem lịch tuần' : 'Soạn giáo án tuần'}</button>
         </section>}
     </>
   }
@@ -91,7 +93,7 @@ export default function GymPage() {
     <div className="ds-toolbar">
       <nav className="ds-switch" aria-label="Gym">
         <button aria-pressed={!editor && !calendar} onClick={() => { if (editor || calendar) today() }}>Hôm nay</button>
-        <button aria-pressed={!!editor} disabled={!data} onClick={() => { if (!editor && data) weekly(data.plan) }}>Giáo án tuần</button>
+        <button aria-pressed={!!editor} disabled={!data} onClick={() => { if (!editor && data) weekly(data.plan, data.generation) }}>Giáo án tuần</button>
         <button aria-pressed={calendar} onClick={() => { edit(null); showCalendar(true) }}>Lịch tháng</button>
       </nav>
     </div>
