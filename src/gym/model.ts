@@ -46,6 +46,13 @@ export function hasResults(sets: Result[]) {
   return sets.some(set => set.kg !== null || set.rep !== null)
 }
 
+export function attendanceStatus(day: string, plan?: Plan, log?: Workout) {
+  if (log?.outcome?.kind === 'off') return 'off'
+  if (log?.outcome?.kind === 'completed' || (log && Object.values(log.results).some(hasResults))) return 'trained'
+  if (!log && plan?.week[civil(day).getUTCDay()] === null) return 'rest'
+  return 'unmarked'
+}
+
 export function previous(logs: Workout[], today: Workout) {
   return logs.reduce<Workout | null>((best, log) => {
     if (log.id !== today.id || log.day >= today.day || (best && log.day <= best.day)) return best

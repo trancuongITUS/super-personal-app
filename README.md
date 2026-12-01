@@ -8,6 +8,8 @@ Bấm tên công việc để mở **Chi tiết công việc**. Với việc m�
 
 Mở **Gym → Giáo án tuần** để soạn buổi tập, đặt rep mục tiêu cho từng set và gán buổi cho từng ngày. Trong **Hôm nay**, nhập kg và rep bên cạnh kết quả lần gần nhất tập cùng buổi. **Xóa khỏi buổi này** chỉ áp dụng cho ngày đang tập. Chọn **Off tập** và nhập lý do nếu buổi chưa có số liệu, hoặc chọn **Hoàn thành** để chốt cả khi còn set trống. Khi đã chốt, buổi chỉ có thể xem lại. Trong **Lịch tháng**, chọn ngày để xem buổi dự kiến, buổi đang ghi, kết quả đã hoàn thành hoặc lý do nghỉ đột xuất. Nhật ký giữ bản sao buổi theo ngày trên thiết bị bằng IndexedDB riêng. Tệp sao lưu Công việc chỉ chứa dữ liệu Công việc.
 
+**Biểu đồ đi tập** trong **Gym → Lịch tháng** xếp các ngày theo từng cột tuần. Ô xanh là buổi đã hoàn thành hoặc có set đã ghi, ô đỏ là buổi đã chốt **Off tập**, ô vàng là ngày nghỉ theo giáo án tuần hiện tại, và ô xám là ngày chưa có kết quả. Chọn ngày trên lịch để xem trạng thái tương ứng dưới biểu đồ.
+
 Mở **Cài đặt** từ Welcome hoặc Công việc để chọn giao diện, xem phiên bản và xuất công việc ra tệp JSON. Bản sao JSON v3 lưu cả việc đã xếp lịch, Việc lớn, thứ tự và dấu tick của từng việc con. Ứng dụng đọc được cả bản v1 và v2 với checklist ban đầu rỗng. Khi nhập tệp, kiểm tra số lượng từng loại ở bước xem trước. Khôi phục bản v1 sẽ đưa thẻ Việc lớn về rỗng. Xác nhận sẽ thay thế toàn bộ công việc trên thiết bị. Giao diện và mốc xuất gần nhất được lưu riêng trên mỗi thiết bị.
 
 [Design system](design-system/MASTER.md) quy định màu sắc, kiểu chữ, bố cục và component dùng chung. Chọn **Design system** trên màn hình Welcome để mở trang xem token.

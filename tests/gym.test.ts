@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import 'fake-indexeddb/auto'
-import { calendarEntry, emptyPlan, parseValue, previous, scheduled } from '../src/gym/model.ts'
+import { attendanceStatus, calendarEntry, emptyPlan, parseValue, previous, scheduled } from '../src/gym/model.ts'
 import type { Plan } from '../src/gym/model.ts'
 import { finishWorkout, loadDay, loadMonth, removeExercise, savePlan, writeCell } from '../src/gym/store.ts'
 
@@ -88,6 +88,24 @@ test('calendar prioritizes any recorded result, then past dates and the current 
   assert.deepEqual(calendarEntry(today, today, plan, cleared), { kind: 'planned', workout: scheduled(plan, today) })
   assert.equal(calendarEntry('2026-11-11', today, plan).kind, 'rest')
   assert.equal(calendarEntry('2026-11-11', today).kind, 'no-plan')
+})
+
+test('attendance prioritizes saved outcomes and results over the current weekly plan', () => {
+  const plan = schedule()
+  const monday = '2026-11-02'
+  const restDay = '2026-11-04'
+  const log = scheduled(plan, monday)!
+
+  assert.equal(attendanceStatus(restDay), 'unmarked')
+  assert.equal(attendanceStatus(restDay, plan), 'rest')
+  assert.equal(attendanceStatus(monday, plan), 'unmarked')
+  assert.equal(attendanceStatus(monday, emptyPlan(), { ...log, adjusted: true }), 'unmarked')
+  assert.equal(attendanceStatus(monday, emptyPlan(), { ...log, outcome: { kind: 'off', reason: 'Bận' } }), 'off')
+  assert.equal(attendanceStatus(monday, undefined, { ...log, outcome: { kind: 'completed' } }), 'trained')
+  log.results['bench-a'][0].rep = 0
+  assert.equal(attendanceStatus(monday, emptyPlan(), log), 'trained')
+  log.results['bench-a'][0].rep = null
+  assert.equal(attendanceStatus(monday, plan, log), 'unmarked')
 })
 
 test('month reads include both boundary dates and keep partial and cleared logs unchanged', async t => {
