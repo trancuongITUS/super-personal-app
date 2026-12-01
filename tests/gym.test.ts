@@ -1,7 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { emptyPlan, parseValue, previous, scheduled } from '../src/gym/model.ts'
+import 'fake-indexeddb/auto'
+import { calendarEntry, emptyPlan, parseValue, previous, scheduled } from '../src/gym/model.ts'
 import type { Plan } from '../src/gym/model.ts'
+import { loadMonth, savePlan, writeCell } from '../src/gym/store.ts'
 
 function schedule(): Plan {
   const plan = emptyPlan()
@@ -64,4 +66,74 @@ test('decimal kg, integer reps, zero and clearing are distinct', () => {
     for (const s of ['-1', 'NaN', 'Infinity', '2e3', ' ']) assert.equal(parseValue(s, field), undefined)
   }
   assert.equal(parseValue('1.5', 'rep'), undefined)
+})
+
+test('calendar prioritizes any recorded result, then past dates and the current plan', () => {
+  const plan = schedule()
+  const today = '2026-11-09'
+  const past = '2026-11-02'
+  const log = scheduled(plan, past)!
+  log.results['bench-a'][0].kg = 0
+  assert.deepEqual(calendarEntry(past, today, plan, log), { kind: 'recorded', workout: log })
+  log.results['bench-a'][0] = { kg: null, rep: 0 }
+  assert.equal(calendarEntry(past, today, undefined, log).kind, 'recorded')
+  log.results['bench-a'][0].rep = null
+  assert.equal(calendarEntry(past, today, plan, log).kind, 'no-history')
+  assert.equal(calendarEntry(past, today).kind, 'no-history')
+
+  const cleared = scheduled(plan, today)!
+  cleared.cursor = { slotId: 'bench-a', index: 0, field: 'kg' }
+  plan.templates[0].name = 'Push B'
+  assert.equal(calendarEntry(today, today, plan, cleared).kind, 'planned')
+  assert.deepEqual(calendarEntry(today, today, plan, cleared), { kind: 'planned', workout: scheduled(plan, today) })
+  assert.equal(calendarEntry('2026-11-11', today, plan).kind, 'rest')
+  assert.equal(calendarEntry('2026-11-11', today).kind, 'no-plan')
+})
+
+test('month reads include both boundary dates and keep partial and cleared logs unchanged', async () => {
+  const plan = schedule()
+  const today = '2026-12-02'
+  const cell = { slotId: 'bench-a', index: 0, field: 'kg' } as const
+  plan.week.fill('push')
+  for (const day of ['2026-11-30', '2026-12-01', '2026-12-31', '2027-01-01']) {
+    await writeCell(scheduled(plan, day)!, cell, 32.5)
+  }
+  await writeCell(scheduled(plan, '2026-12-31')!, cell, null)
+  plan.templates[0].name = 'Push B'
+  plan.templates[0].exercises[0].targets[0] = 10
+  plan.templates[0].exercises.splice(1)
+  await savePlan(plan)
+
+  const db = await new Promise<IDBDatabase>((resolve, reject) => {
+    const request = indexedDB.open('personal-gym')
+    request.onsuccess = () => resolve(request.result)
+    request.onerror = () => reject(request.error)
+  })
+  const snapshot = () => new Promise((resolve, reject) => {
+    const request = db.transaction('logs').objectStore('logs').getAll()
+    request.onsuccess = () => resolve(request.result)
+    request.onerror = () => reject(request.error)
+  })
+  try {
+    const before = await snapshot()
+    const { plan: saved, logs } = await loadMonth(today)
+    assert.deepEqual(saved, plan)
+    assert.deepEqual(logs.map(log => log.day), ['2026-12-01', '2026-12-31'])
+    const recorded = calendarEntry(logs[0].day, today, saved, logs[0])
+    assert.equal(recorded.kind, 'recorded')
+    if (recorded.kind !== 'recorded') throw new Error('Missing recorded workout')
+    assert.equal(recorded.workout.name, 'Push')
+    assert.deepEqual(recorded.workout.exercises.map(slot => slot.targets), [[12, 8, 8], [5]])
+    assert.deepEqual(recorded.workout.results[cell.slotId], [
+      { kg: 32.5, rep: null }, { kg: null, rep: null }, { kg: null, rep: null },
+    ])
+    assert.deepEqual(logs[1].results[cell.slotId][0], { kg: null, rep: null })
+    assert.deepEqual(calendarEntry(logs[1].day, today, saved, logs[1]), {
+      kind: 'planned', workout: scheduled(plan, '2026-12-31'),
+    })
+    assert.deepEqual((await loadMonth('2027-01-14')).logs.map(log => log.day), ['2027-01-01'])
+    assert.deepEqual(await snapshot(), before)
+  } finally {
+    db.close()
+  }
 })

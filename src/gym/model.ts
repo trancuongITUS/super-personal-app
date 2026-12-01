@@ -12,6 +12,10 @@ export interface Workout extends Template {
   cursor: Cell | null
 }
 
+export type CalendarEntry =
+  | { kind: 'recorded' | 'planned'; workout: Workout }
+  | { kind: 'no-history' | 'rest' | 'no-plan' }
+
 export function emptyPlan(): Plan { return { templates: [], week: Array(7).fill(null) } }
 
 export function scheduled(plan: Plan, day: string): Workout | null {
@@ -22,6 +26,16 @@ export function scheduled(plan: Plan, day: string): Workout | null {
     slot.id, slot.targets.map(() => ({ kg: null, rep: null })),
   ]))
   return { ...structuredClone(template), day, results, cursor: null }
+}
+
+export function calendarEntry(day: string, today: string, plan?: Plan, log?: Workout): CalendarEntry {
+  if (log && Object.values(log.results).some(sets => sets.some(set => set.kg !== null || set.rep !== null))) {
+    return { kind: 'recorded', workout: log }
+  }
+  if (day < today) return { kind: 'no-history' }
+  if (!plan) return { kind: 'no-plan' }
+  const workout = scheduled(plan, day)
+  return workout ? { kind: 'planned', workout } : { kind: 'rest' }
 }
 
 export function previous(logs: Workout[], today: Workout) {
